@@ -43,6 +43,12 @@ services:
       IP_HMAC_KEY: ${IP_HMAC_KEY:?set it in .env (npm run prod generates it)}
       JOBS_SECRET: ${JOBS_SECRET:?set it in .env (npm run prod generates it)}
       TEZG_PG_POOL_MAX: "10"
+      # The real catalog feed and TRM (backend/.env.example; decision log Impl-2 #51). Blank leaves them unwired.
+      TEZG_CATALOG_SOURCE: ${TEZG_CATALOG_SOURCE:-}
+      TEZG_CATALOG_SETS: ${TEZG_CATALOG_SETS:-}
+      POKEMONTCG_API_KEY: ${POKEMONTCG_API_KEY:-}
+      TEZG_FX_SOURCE: ${TEZG_FX_SOURCE:-}
+      DATOS_GOV_APP_TOKEN: ${DATOS_GOV_APP_TOKEN:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s

@@ -50,7 +50,7 @@ import { renderMessage } from '../../../shared-kernel/messages.js';
 import type { MessageCode } from '../../../shared-kernel/messages.generated.js';
 import { raiserFor } from '../../../shared-kernel/raise.js';
 import { rejectRequest } from '../../../shared-kernel/request.js';
-import type { FeedSourceRow } from '../../../shared-kernel/external.js';
+import type { FeedSourceRow, FeedSourceSet } from '../../../shared-kernel/external.js';
 import type { CuidId, IsoInstant } from '../../../shared-kernel/types.js';
 import { admit, CLOSED_BREAKER, record, TRM_BREAKER_POLICY, type Breaker } from '../domain/breaker.js';
 import {
@@ -192,10 +192,22 @@ export class CatServiceV2 implements CatV2UseCases {
 
     let cursor = (await transactions.run((tx) => repo.readRun(tx, runId)))!.cursor;
     let source: string;
+    let sets: FeedSourceSet[];
     try {
-      source = (await feed.openRun()).sourceName;
+      const opened = await feed.openRun();
+      source = opened.sourceName;
+      sets = opened.sets ?? [];
     } catch (error) {
       return this.failRun(input, token, cursor, sourceFailure(error));
+    }
+    if (sets.length > 0) {
+      const kept = await transactions.run(async (tx) => {
+        const at = clock.now();
+        if (!(await repo.renewLease(tx, runId, token, at.toISOString(), plus(at, LEASE_MS)))) return false;
+        await this.registerSets(tx, input.actorId, runId, sets, at.toISOString());
+        return true;
+      });
+      if (!kept) return this.stateOf(runId);
     }
     for (;;) {
       let batch: { rows: { rowNumber: number; row: FeedSourceRow }[]; done: boolean };
@@ -229,6 +241,22 @@ export class CatServiceV2 implements CatV2UseCases {
         await transactions.run((tx) => repo.releaseLease(tx, runId, token, clock.now().toISOString()));
         return { done: false, status: 'Running', cursor };
       }
+    }
+  }
+
+  /**
+   * Decision log Impl-2 #51: the sets the source names, before its rows, so a row of a new set is not quarantined as
+   * UnknownSet. Each new or changed set is audited; an unchanged one writes nothing, so a resumed run adds no rows.
+   */
+  private async registerSets(tx: Tx, actorId: CuidId, runId: CuidId, sets: FeedSourceSet[], now: IsoInstant): Promise<void> {
+    const { repo, ids, audit } = this.deps;
+    for (const set of sets) {
+      const outcome = await repo.upsertSet(tx, ids.next(), set, now);
+      if (outcome === null) continue;
+      await audit.record(tx, {
+        actorId, actorKind: 'admin', module: 'catalog', action: outcome === 'inserted' ? 'catalog.set.registered' : 'catalog.set.updated',
+        aggregateType: 'CatalogSet', aggregateId: set.code, decisionCode: null, data: { runId, ...set }, at: now,
+      });
     }
   }
 

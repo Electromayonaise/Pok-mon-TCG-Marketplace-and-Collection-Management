@@ -10,7 +10,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Bucket, CatalogFeedSource, EmailSender, FxRateSource, MalwareScanner, ObjectStorage } from '../../src/shared-kernel/external.js';
+import type { Bucket, CatalogFeedSource, EmailSender, FeedSourceRow, FeedSourceSet, FxRateSource, MalwareScanner, ObjectStorage } from '../../src/shared-kernel/external.js';
 
 export function devAdaptersEnabled(env: Record<string, string | undefined> = process.env): boolean {
   if (env.TEZG_DEV_ADAPTERS !== '1') return false;
@@ -93,16 +93,21 @@ export const consoleEmailSender: EmailSender = {
 
 /** The rows of assets/dev/catalog-feed.json, read on each run so an edit shows up without a restart. */
 export const fileCatalogFeed: CatalogFeedSource = {
-  openRun: async () => ({ sourceName: 'dev-feed', totalRows: readFeed().length }),
+  // The file's sets travel with the run, so a fresh database needs no seed before a load (decision log Impl-2 #51).
+  openRun: async () => {
+    const { rows, sets } = readFeed();
+    return { sourceName: 'dev-feed', totalRows: rows.length, sets };
+  },
   readRows: async (cursor, limit) => {
-    const rows = readFeed();
+    const { rows } = readFeed();
     return { rows: rows.slice(cursor, cursor + limit).map((row, i) => ({ rowNumber: cursor + i + 1, row })), done: cursor + limit >= rows.length };
   },
 };
 
-function readFeed(): Record<string, string | number | null>[] {
+function readFeed(): { rows: FeedSourceRow[]; sets: FeedSourceSet[] } {
   const file = path.join(process.cwd(), 'assets/dev/catalog-feed.json');
-  return (JSON.parse(fs.readFileSync(file, 'utf8')) as { rows: Record<string, string | number | null>[] }).rows;
+  const feed = JSON.parse(fs.readFileSync(file, 'utf8')) as { rows: FeedSourceRow[]; sets?: FeedSourceSet[] };
+  return { rows: feed.rows, sets: feed.sets ?? [] };
 }
 
 /** A TRM near 4.100 COP per USD for any date, moving slowly, as the demo seed uses. */

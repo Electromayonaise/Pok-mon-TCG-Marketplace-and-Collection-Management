@@ -1018,3 +1018,38 @@
   - npm does not record `overrides` in the lockfile root. A dropped override would put effect back to 3.20.0, and `gate:deps` would fail on its advisory again.
 - **Artifact changed:** `package.json` (`overrides`), `package-lock.json`, `tools/lint/package-lock.json`, `scripts/check-deps.mjs`.
 - **Decided by:** Martín, on behalf of both.
+
+
+### 51. Real catalog and TRM sources: pokemontcg.io for sets and cards, datos.gov.co for the TRM, and the run registers the sets it reads (feature)
+
+- **Phase:** implementation, after the frontend split (PR #16). The goal is a working catalog without the dev adapters.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **Gap: no production path created a `CatalogSet`.** Rows that name an unknown set are quarantined, and before this change only `seed:demo` inserted sets. Now the feed reports the sets it reads (`openRun()` → `sets?: FeedSourceSet[]`). Each `continueFeedRun` upserts those sets in a lease-renewed transaction before it reads rows:
+    - a new set is audited as `catalog.set.registered`;
+    - a changed name, era, release date or card count is audited as `catalog.set.updated`;
+    - an unchanged set writes nothing (`ON CONFLICT (code) DO UPDATE … WHERE … IS DISTINCT FROM`);
+    - a lease lost before registration writes no set.
+
+    The dev feed reports its sets the same way, so the demo seed is no longer required for the feed to accept rows. `contracts.md` P3 records this.
+  - **`PokemonTcgFeed`** (`catalog/infra/pokemontcg.ts`) reads the configured set ids in order:
+    - sets come one at a time from `GET /v2/sets/{id}`; an unknown id fails the run with `FeedUnknownSet`;
+    - cards come from `GET /v2/cards?q=set.id:X`, 250 per page, sorted by number, so a cursor names the same card on every continue;
+    - mapping: `sv3pt5` → `SV3.5`, era `SV`, plain numbers padded to three digits, the Pokémon's name without its mechanic suffix (ex, V, VMAX…), colour from the first energy type, rarity as the style;
+    - price: TCGplayer's USD market price (or mid) in cents, observed on TCGplayer's `updatedAt`. `validateRow` still judges every row, and the TRM converts the price to COP.
+  - **pokemontcg.io is unsteady (checked live on 2026-12-04):** `/sets?q=` and `/cards?q=` answered 500 or 502 intermittently, while lookups by id were steady. So sets are fetched by id, and a 5xx or no answer is retried after 1 s and 3 s. The pauses go through an injectable `wait` (`node:timers/promises` in production), so tests pass zeros and `gate:no-sleep` stays clean. A 429 is the daily quota: it fails at once with `FeedRateLimited`. Any other failure is `FeedUnavailable`.
+  - **`DatosGovTrm`** (`catalog/infra/datos-gov-trm.ts`) asks dataset `32sa-8pi3` through SODA for the row whose validity window covers the day:
+    - `valor` passes through as the dataset's decimal string (AD-CAT-3 rule 3);
+    - no row covering the day yet → null;
+    - an HTTP error or no answer → `TrmSourceUnavailable`;
+    - a malformed row → `TrmSourceMalformed`;
+    - the date is checked against `YYYY-MM-DD` before it enters `$where`.
+
+    Checked live: 3517.43 on 2026-12-04 and 3495.77 on 2026-12-01.
+  - **Configuration:** `TEZG_CATALOG_SOURCE=pokemontcg` with `TEZG_CATALOG_SETS` (required, comma-separated ids), optional `POKEMONTCG_API_KEY`, `TEZG_FX_SOURCE=datos-gov`, and optional `DATOS_GOV_APP_TOKEN`. A blank value counts as unset, because docker compose passes `${VAR:-}`. `runtime.ts` composes the real sources after the dev adapters, so a configured source wins.
+  - **Live smoke run** (sv3pt5 and me6): 348 rows, 0 refused by `validateRow`; 12.7 s.
+- **Known limit, recommended follow-up:** pokemontcg.io's TCGplayer prices stopped updating. Every priced SV3.5 card carries `updatedAt` 2026-10-15, and the newest set (ME6, 2026-11-06) has no prices at all; its images already come from Scrydex. With FRESHNESS_HOURS = 36, every ingested price is shown as stale. Catalog data (sets, cards, images) is complete. pokemontcg.io is being folded into Scrydex, so the source itself may be retired. Recommendation: keep pokemontcg.io for the catalog now, and choose a paid price source (Scrydex, or PriceCharting) as a second feed adapter behind the same port.
+- **Agent default:** the set list is configuration, not discovery: an admin chooses which sets the catalog carries.
+- **Evidence:** `pokemontcg.test.ts` (10 tests), `datos-gov-trm.test.ts` (4 tests), three new tests in `cat.v2-feed.test.ts`, and new cases in `config.test.ts`.
+- **Artifact changed:** `shared-kernel/external.ts`, `shared-kernel/config.ts`, `shared-kernel/config.test.ts`, `catalog/ports/cat.v2.ts`, `catalog/infra/pg.ts`, `catalog/application/cat.v2.ts`, `catalog/application/cat.v2-feed.test.ts`, `catalog/infra/pokemontcg.ts` and its test (new), `catalog/infra/datos-gov-trm.ts` and its test (new), `app/_server/runtime.ts`, `app/_server/dev-adapters.ts`, `assets/dev/catalog-feed.json`, `contracts.md` (P3), `docker-compose.yml`, `.env.example`, `backend/.env.example`.
+- **Decided by:** Mateo, on behalf of both.

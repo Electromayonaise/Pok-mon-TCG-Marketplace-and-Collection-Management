@@ -339,7 +339,7 @@ DSC and VAL own no tables. Their "R" coverage is a concurrency-safe, repeat-safe
 - **Precondition (P):**
   - P1 `tx` is the batch transaction whose first statement renewed the lease: `UPDATE … SET "leaseUntil"=:now + 90 s WHERE id=:runId AND "leaseToken"=:t` returned 1 row. Violation: the batch rolls back and `continue` returns `{ done: false, cursor }` (AD-CAT-1 rule 3).
   - P2 `validateRow(row) = ok`. A failing row goes to `"QuarantinedFeedRow"` and never reaches this function.
-  - P3 The `"CatalogSet"` with `code = row.setCode` exists (inserted earlier in the run). Violation: `'Unexpected'`.
+  - P3 The `"CatalogSet"` with `code = row.setCode` exists (inserted earlier in the run: each `continue` registers the sets the source names before reading rows, Impl-2 #51). Violation: `'Unexpected'`.
 - **Postcondition (Q):**
   - Q1 Runs `INSERT INTO "CatalogEntry" (…, "createdAt", "updatedAt") VALUES (:newId, …, :now, :now) ON CONFLICT ("externalKey") DO UPDATE SET <the nine attributes>, "updatedAt"=:now WHERE (<the nine>) IS DISTINCT FROM (EXCLUDED.<the nine>) RETURNING id, (xmax = 0) AS inserted`. The nine attributes are `"setId"`, `name`, `number`, `"numberSort"`, `pokemon`, `colour`, `style`, `artist` and `"imageUrl"`. The `SET` list never contains `id`, `"externalKey"`, `kind` or `"createdAt"`.
   - Q2 It returns:

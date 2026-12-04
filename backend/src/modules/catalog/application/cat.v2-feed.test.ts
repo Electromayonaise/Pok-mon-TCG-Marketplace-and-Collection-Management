@@ -7,7 +7,7 @@
 // another run and an unknown run.
 // Split from cat.v2.test.ts by the Impl-2 test review (HIGH-5); the shared Given steps are in test-support/suites/cat.ts.
 import { describe, expect, it } from 'vitest';
-import type { CatalogFeedSource } from '../../../shared-kernel/external.js';
+import type { CatalogFeedSource, FeedSourceSet } from '../../../shared-kernel/external.js';
 import { codeOf } from '../../../../test-support/concurrency.js';
 import { caught, httpOf } from '../../../../test-support/errors.js';
 import { admin, at, feedRun, fxRate, HOUR, id, ins, rows } from '../../../../test-support/solu2/fixtures.js';
@@ -195,5 +195,49 @@ describe('CatServiceV2.listQuarantinedRows (CAT-2.quarantine)', () => {
     expect(codeOf(await caught(() => list(cat, { runId: id('r2'), cursor: first.nextCursor })))).toBe('RequestValidationFailed');
     expect(codeOf(await caught(() => list(cat, { reasonCode: 'KindChanged', cursor: first.nextCursor })))).toBe('RequestValidationFailed');
     expect(codeOf(await caught(() => list(cat, { runId: id('ghost') })))).toBe('RequestValidationFailed');
+  });
+});
+
+describe('CatServiceV2.continueFeedRun — the sets the source names (decision log Impl-2 #51)', () => {
+  const withSets = (feed: CatalogFeedSource, sets: FeedSourceSet[]): CatalogFeedSource => ({
+    openRun: async () => ({ ...(await feed.openRun()), sets }),
+    readRows: (cursor, limit) => feed.readRows(cursor, limit),
+  });
+
+  it('registers a new set and refreshes a changed one before the rows, so no row of theirs is UnknownSet', async () => {
+    await given();
+    const feed = withSets(feedOf([card(1), card(2, { setCode: 'SV2', externalKey: 'sv2-2' })]), [
+      { code: 'SV1', name: 'Scarlet & Violet', era: 'SV', releaseDate: '2023-03-31', cardCount: 258 },
+      { code: 'SV2', name: 'Paldea Evolved', era: 'SV', releaseDate: '2023-06-09', cardCount: 279 },
+    ]);
+    expect(await continueRun(setup(feed).cat)).toEqual({ done: true, status: 'Completed', cursor: 2 });
+    const sets = await rows(db, 'CatalogSet');
+    expect(sets.map((s) => [s.code, s.name, s.cardCount]).sort()).toEqual([['SV1', 'Scarlet & Violet', 258], ['SV2', 'Paldea Evolved', 279]]);
+    expect(sets.find((s) => s.code === 'SV1')!.id).toBe(id('setsv1'));
+    expect(await rows(db, 'CatalogEntry')).toHaveLength(2);
+    expect(await rows(db, 'QuarantinedFeedRow')).toHaveLength(0);
+    expect(await rows(db, 'audit_events', `action = 'catalog.set.registered'`)).toMatchObject([{ aggregateId: 'SV2', data: { runId: id('run1'), name: 'Paldea Evolved' } }]);
+    expect(await rows(db, 'audit_events', `action = 'catalog.set.updated'`)).toMatchObject([{ aggregateId: 'SV1' }]);
+  });
+
+  it('an unchanged set writes nothing', async () => {
+    await given();
+    const feed = withSets(feedOf([card(1)]), [{ code: 'SV1', name: 'Escarlata y Púrpura', era: 'SV', releaseDate: null, cardCount: null }]);
+    expect(await continueRun(setup(feed).cat)).toEqual({ done: true, status: 'Completed', cursor: 1 });
+    expect(await rows(db, 'audit_events', `action LIKE 'catalog.set.%'`)).toHaveLength(0);
+  });
+
+  it('a lease lost before the sets are registered writes no set', async () => {
+    await given();
+    const fixture = feedOf([card(1)]);
+    const thief: CatalogFeedSource = {
+      openRun: async () => {
+        await db.query(`UPDATE "FeedIngestionRun" SET "leaseToken" = 'otro', "leaseUntil" = $1`, [at(HOUR)]);
+        return { ...(await fixture.openRun()), sets: [{ code: 'SV9', name: 'Nuevo', era: 'SV', releaseDate: null, cardCount: null }] };
+      },
+      readRows: (cursor, limit) => fixture.readRows(cursor, limit),
+    };
+    expect(await continueRun(setup(thief).cat)).toEqual({ done: false, status: 'Running', cursor: 0 });
+    expect(await rows(db, 'CatalogSet')).toHaveLength(1);
   });
 });
