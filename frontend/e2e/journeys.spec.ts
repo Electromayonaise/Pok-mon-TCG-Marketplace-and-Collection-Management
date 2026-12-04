@@ -131,7 +131,7 @@ test('UJ-4: the admin approves Pokeparadise, which then reads as verified', asyn
   await admin.getByRole('link', { name: 'Tienda Pokeparadise' }).click();
   await expect(admin.getByText(/NIT \d+/)).toBeVisible();
   await admin.getByRole('button', { name: 'Aprobar' }).click();
-  await expect(admin.getByText('Approved')).toBeVisible();
+  await expect(admin.getByText('Aprobada', { exact: true })).toBeVisible();
 
   const laura = await as(browser, 'paradise.demo@tezg.test', 'clave-demo-paradise');
   await laura.goto('/tienda/estado');
