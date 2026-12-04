@@ -1,6 +1,6 @@
 # Running TEZG
 
-Every command to install, run, seed, test and stop TEZG, in one place. The backend and frontend READMEs explain the *why*; this page is the *how*.
+Every command to install, run, seed, test and stop TEZG, in one place. The backend and [frontend](https://github.com/Electromayonaise/tezg-frontend) READMEs explain the *why*; this page is the *how*. The frontend is its own repository, cloned next to this one at `../tezg-frontend`.
 
 - [Prerequisites](#prerequisites)
 - [Quick start](#quick-start)
@@ -19,14 +19,15 @@ Every command to install, run, seed, test and stop TEZG, in one place. The backe
 
 | Tool | Version | Why |
 |---|---|---|
-| Node.js | 22.12 or later (`.nvmrc` in each app) | runs both apps, the tests and the gates |
+| Node.js | 22.19 or later (the frontend's tests need it; the backend runs on 22.12) | runs both apps, the tests and the gates |
 | Docker Desktop | running | PostgreSQL 16 in every mode; the whole stack in production mode; the k6 image |
-| Git | any | to clone |
+| Git | any | to clone both repositories (`npm run dev` clones the frontend on first run) |
 
 On Windows, clone with long paths, because some paths under `.agents/skills/` are longer than 260 characters:
 
 ```bash
 git clone -c core.longpaths=true https://github.com/Electromayonaise/Pok-mon-TCG-Marketplace-and-Collection-Management.git tezg
+git clone https://github.com/Electromayonaise/tezg-frontend.git tezg-frontend   # optional: npm run dev clones it here on first run
 cd tezg
 ```
 
@@ -55,7 +56,7 @@ What `npm run dev` does, in order:
 
 1. Creates `.env` from `.env.example` and `backend/.env` from `backend/.env.example` if they are missing, filling the three secrets with random values.
 2. Checks that ports 5173 and 3000 are free and that Docker is running, and exits with a message if not.
-3. Runs `npm ci` in `backend/` and `frontend/` if their `node_modules` are missing.
+3. Clones the frontend into `../tezg-frontend` if it is missing (or uses `TEZG_FRONTEND_DIR`), then runs `npm ci` in `backend/` and in the frontend if their `node_modules` are missing.
 4. Runs `npm run db:up` and `npm run db:migrate` in `backend/`.
 5. If `TEZG_SEED_DEMO=1` and the database has no accounts, runs `npm run seed:demo`. It never overwrites existing data.
 6. Starts the backend with `BETTER_AUTH_URL=http://localhost:5173` (and `TEZG_DEV_ADAPTERS=1` if it is set), and the frontend proxying `/api/*` to the backend.
@@ -69,6 +70,7 @@ The root `.env` is created from [`.env.example`](.env.example) on the first `npm
 
 | Variable | Default | Used by | Meaning |
 |---|---|---|---|
+| `TEZG_FRONTEND_DIR` | empty (`../tezg-frontend`) | both | Where the frontend's repository is cloned, relative to this repository's root or absolute |
 | `TEZG_FRONTEND_PORT` | `5173` | `dev` | The app's port |
 | `TEZG_BACKEND_PORT` | `3000` | `dev` | The backend's port, behind the frontend's proxy |
 | `TEZG_DEV_ADAPTERS` | `1` | `dev` | Local-disk uploads, sign-up links printed to the backend console, the fixture catalog feed and TRM, the scan recognizer stub. Never in production |
@@ -77,7 +79,7 @@ The root `.env` is created from [`.env.example`](.env.example) on the first `npm
 | `TEZG_PUBLIC_URL` | empty | `prod` | The public origin when behind a domain (`https://tezg.example`); it becomes the backend's `BETTER_AUTH_URL` |
 | `BETTER_AUTH_SECRET`, `IP_HMAC_KEY`, `JOBS_SECRET` | generated | `prod` | Production stack secrets, 32+ characters each. Keep them secret |
 
-The backend has its own `backend/.env` (`DATABASE_URL`, its secrets, `TEZG_PG_POOL_MAX`), created the same way. Every variable is documented in [`backend/.env.example`](backend/.env.example). The frontend reads `TEZG_BACKEND_URL` (the proxy target, default `http://localhost:3000`); see [`frontend/.env.example`](frontend/.env.example).
+The backend has its own `backend/.env` (`DATABASE_URL`, its secrets, `TEZG_PG_POOL_MAX`), created the same way. Every variable is documented in [`backend/.env.example`](backend/.env.example). The frontend reads `TEZG_BACKEND_URL` (the proxy target, default `http://localhost:3000`); see the frontend's [`.env.example`](https://github.com/Electromayonaise/tezg-frontend/blob/main/.env.example).
 
 ## Running the apps by hand
 
@@ -96,8 +98,8 @@ npm run db:up             # PostgreSQL 16 on 127.0.0.1:55432
 npm run seed:demo         # resets tezg_dev, migrates and loads the demo marketplace
 $env:TEZG_DEV_ADAPTERS="1"; $env:BETTER_AUTH_URL="http://localhost:5173"; npx next dev --port 3000
 
-# Terminal 2: the frontend
-cd frontend
+# Terminal 2: the frontend, from this repository's root
+cd ../tezg-frontend
 npm install               # first time: also installs the tools/ toolchain
 npm run dev               # http://localhost:5173, proxies /api/* to http://localhost:3000
 ```
@@ -114,11 +116,11 @@ TEZG_DEV_ADAPTERS=1 BETTER_AUTH_URL=http://localhost:5173 npx next dev --port 30
 
 ### Frontend only
 
-| Command (in `frontend/`) | What it does |
+| Command (in `../tezg-frontend`) | What it does |
 |---|---|
 | `npm run dev:mock` | http://localhost:5173 with no backend. MSW answers the session, `access.me` and the health probes; every other procedure answers 500, so most screens show their error state. Useful for the shell and the looks |
 | `npm run dev` | The Vite dev server, proxying `/api/*` to `TEZG_BACKEND_URL` (default `http://localhost:3000`) |
-| `npm run build` | Production build into `frontend/dist/` |
+| `npm run build` | Production build into `dist/` |
 | `npm run preview` | Serves the build on http://localhost:4173, with the same proxy |
 
 To point the dev server at a backend on another port: `$env:TEZG_BACKEND_URL="http://localhost:4000"; npm run dev` (PowerShell) or `TEZG_BACKEND_URL=http://localhost:4000 npm run dev` (bash).
@@ -177,7 +179,7 @@ Run these in `backend/`. PostgreSQL runs on tmpfs, so stopping its container del
 
 ## Tests and quality gates
 
-### Frontend (in `frontend/`)
+### Frontend (in `../tezg-frontend`)
 
 | Command | What it does |
 |---|---|
@@ -218,14 +220,14 @@ The full list of backend gates (`gate:*:solu2`, `gen:*:solu2`) is in [`backend/R
 
 ### CI
 
-GitHub Actions runs the backend gates from `backend/`, and `frontend-quality-gate` runs `npm run gate` and the E2E journeys on changes under `frontend/` (see `.github/workflows/`).
+GitHub Actions runs the backend gates from `backend/` (see `.github/workflows/`). The frontend's repository runs its own `quality-gate`: `npm run gate`, then the E2E journeys against this repository's `main`, checked out beside it.
 
 ## Other commands
 
 | Where | Command | What it does |
 |---|---|---|
-| `frontend/` | `npm run contract:sync` | Copies the backend's generated `openapi.yaml` into `frontend/contract/` |
-| `frontend/` | `npm run gen:api` | Regenerates `src/api/schema.gen.ts` from the contract. Run it after `contract:sync` whenever the backend's API changes |
+| `../tezg-frontend` | `npm run contract:sync` | Copies the backend's generated `openapi.yaml` into the frontend's `contract/` |
+| `../tezg-frontend` | `npm run gen:api` | Regenerates `src/api/schema.gen.ts` from the contract. Run it after `contract:sync` whenever the backend's API changes |
 | `backend/` | `npm run gen:api:solu2` | Regenerates `openapi.yaml` from `operations.json` |
 | `backend/` | `npm run gen:trace:solu2` | Regenerates the traceability matrix |
 

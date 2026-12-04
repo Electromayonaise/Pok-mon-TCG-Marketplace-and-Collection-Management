@@ -6,6 +6,8 @@
 // Settings live in .env (copied from .env.example on first run, secrets generated); the backend's own settings in
 // backend/.env (created the same way). Every URL is derived from the ports. Uses only Node built-ins, so it runs on a
 // fresh clone.
+// The frontend is its own repository (FRONTEND_REPOSITORY). The stack expects its clone at TEZG_FRONTEND_DIR, by default
+// ../tezg-frontend next to this repository, and clones it there on first run when it is missing.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -17,7 +19,7 @@ import { parseEnv } from 'node:util';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BACKEND = path.join(ROOT, 'backend');
-const FRONTEND = path.join(ROOT, 'frontend');
+const FRONTEND_REPOSITORY = 'https://github.com/Electromayonaise/tezg-frontend.git';
 const WIN = process.platform === 'win32';
 const secret = () => randomBytes(32).toString('base64url');
 const say = (msg) => console.log(`\x1b[35m[tezg]\x1b[0m ${msg}`);
@@ -57,6 +59,16 @@ if (ensureEnvFile(path.join(ROOT, '.env'), path.join(ROOT, '.env.example'), ['BE
 }
 const env = { ...readEnv(path.join(ROOT, '.env')) };
 const mode = process.argv[2] ?? 'dev';
+const FRONTEND = path.resolve(ROOT, env.TEZG_FRONTEND_DIR || '../tezg-frontend');
+
+/** Makes sure the frontend's clone is there: clones it on first run at the default place, refuses a wrong setting. */
+function ensureFrontend() {
+  if (fs.existsSync(path.join(FRONTEND, 'package.json'))) return;
+  if (env.TEZG_FRONTEND_DIR) fail(`TEZG_FRONTEND_DIR in .env is ${env.TEZG_FRONTEND_DIR}, and there is no frontend at ${FRONTEND}.`);
+  if (fs.existsSync(FRONTEND)) fail(`${FRONTEND} exists but is not the frontend. Move it, or set TEZG_FRONTEND_DIR in .env to the frontend's clone.`);
+  say(`the frontend is not cloned yet: cloning ${FRONTEND_REPOSITORY} into ${FRONTEND} (first run)…`);
+  run(`git clone ${FRONTEND_REPOSITORY} "${FRONTEND}"`, ROOT);
+}
 
 if (mode === 'prod' || mode === 'prod:stop') {
   if (!dockerUp()) fail('Docker is not running. Start Docker Desktop and run the command again.');
@@ -64,6 +76,7 @@ if (mode === 'prod' || mode === 'prod:stop') {
     run('docker compose down', ROOT);
     process.exit(0);
   }
+  ensureFrontend();
   const port = env.TEZG_PROD_PORT || '8080';
   say(`building and starting the production stack; it will be served on ${env.TEZG_PUBLIC_URL || `http://localhost:${port}`}`);
   run('docker compose up --build -d --wait', ROOT);
@@ -99,6 +112,7 @@ if (ensureEnvFile(path.join(BACKEND, '.env'), path.join(BACKEND, '.env.example')
   say('created backend/.env from backend/.env.example, with new secrets');
 }
 if (needsInstall(BACKEND)) { say('installing backend dependencies (first run)…'); run('npm ci', BACKEND); }
+ensureFrontend();
 if (needsInstall(FRONTEND)) { say('installing frontend dependencies (first run)…'); run('npm ci', FRONTEND); }
 
 say('starting PostgreSQL and applying migrations…');
@@ -191,7 +205,7 @@ for (let i = 0; i < 180; i++) {
   const ready = await fetch(`${appUrl}/api/health/ready`).then((r) => r.ok, () => false);
   if (ready) {
     say(`TEZG is ready: ${appUrl}`);
-    if (env.TEZG_SEED_DEMO === '1') say('demo accounts: camila.demo@tezg.test / clave-demo-camila · admin.demo@tezg.test / clave-demo-admin (all in frontend/README.md)');
+    if (env.TEZG_SEED_DEMO === '1') say('demo accounts: camila.demo@tezg.test / clave-demo-camila · admin.demo@tezg.test / clave-demo-admin (all in the frontend README)');
     say('stop with Ctrl+C');
     break;
   }
