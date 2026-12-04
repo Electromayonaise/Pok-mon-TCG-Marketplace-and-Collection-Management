@@ -23,7 +23,7 @@ The two apps are independent. Neither imports the other, each has its own README
 
 ## Run it
 
-One command per environment, from the repository root. Prerequisites: Node.js 22.12 or later and Docker running.
+One command per environment, from the repository root. Prerequisites: Node.js 22.12 or later and Docker running. Every command (by hand, per app, tests, database, ports, troubleshooting) is in [`RUNNING.md`](RUNNING.md).
 
 ```bash
 git clone -c core.longpaths=true https://github.com/Electromayonaise/Pok-mon-TCG-Marketplace-and-Collection-Management.git tezg
@@ -60,6 +60,7 @@ For the development setup, the demo accounts, the API examples and the tests, re
 
 ## Where to read next
 
+- **Every command to run, seed, test and stop TEZG**: [`RUNNING.md`](RUNNING.md)
 - **Using or changing the service**: [`backend/README.md`](backend/README.md)
 - **Running or changing the web client**: [`frontend/README.md`](frontend/README.md)
 - **The frontend plan and its design**: [`frontend/docs/FRONTEND_PLAN.md`](frontend/docs/FRONTEND_PLAN.md) and [`frontend/docs/THEMES.md`](frontend/docs/THEMES.md)
