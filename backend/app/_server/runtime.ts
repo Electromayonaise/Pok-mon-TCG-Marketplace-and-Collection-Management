@@ -12,6 +12,13 @@ import { serveTrpc } from '../../src/server/trpc/init.js';
 import type { ErrorBody } from '../../src/shared-kernel/explanation.js';
 import type { Clock } from '../../src/shared-kernel/ports.js';
 import { createLogger } from '../../src/shared-kernel/regulated.js';
+import { consoleEmailSender, devAdaptersEnabled, fileCatalogFeed, fixtureFx, LocalObjectStorage, passThroughScanner } from './dev-adapters.js';
+
+/** BE-2: the development adapters, when TEZG_DEV_ADAPTERS=1 (refused in production); else the ports stay unwired. */
+const dev = devAdaptersEnabled()
+  ? { storage: new LocalObjectStorage(), scanner: passThroughScanner, feed: fileCatalogFeed, fx: fixtureFx, email: consoleEmailSender }
+  : null;
+if (dev) console.log('[dev-adapters] local storage, pass-through scanner, console mail, file catalog feed and fixture TRM are on');
 
 export const systemClock: Clock = { now: () => new Date() };
 const log = createLogger((line) => console.error(line));
@@ -21,7 +28,7 @@ let authInstance: Auth | undefined;
 
 /** Better Auth on the app database and the system clock (Story 2.6); production binds UNWIRED_EMAIL. */
 function appAuth(): Auth {
-  authInstance ??= createAuth({ prisma: db().prisma, ...loadConfig().auth, clock: systemClock });
+  authInstance ??= createAuth({ prisma: db().prisma, ...loadConfig().auth, clock: systemClock, ...(dev ? { email: dev.email } : {}) });
   return authInstance;
 }
 
@@ -30,7 +37,12 @@ export function application(): ReturnType<typeof compose> {
   if (!app) {
     const { ipHmacKey, jobsSecret } = loadConfig();
     const auth = appAuth();
-    app = compose({ pool: db().pool, clock: systemClock, sessions: betterAuthSessions(auth), ipHmacKey, jobsSecret, log, auth });
+    app = compose({
+      pool: db().pool, clock: systemClock, sessions: betterAuthSessions(auth), ipHmacKey, jobsSecret, log, auth,
+      ...(dev ? { storage: dev.storage, scanner: dev.scanner, feed: dev.feed, fx: dev.fx } : {}),
+      // Scan to list (decision log Impl-2 #49): no card model is deployed yet, so no `recognizer` is bound and scans
+      // name no card. A trained model plugs in here as a `CardRecognizer` (src/shared-kernel/external.ts).
+    });
   }
   return app;
 }

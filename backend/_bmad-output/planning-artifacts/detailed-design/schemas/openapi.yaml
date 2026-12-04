@@ -268,6 +268,87 @@ paths:
                   pattern: "^[a-z][0-9a-z]{23}$"
               required:
                 - "targetUserId"
+  "/api/trpc/access.me":
+    get:
+      operationId: "access_me"
+      summary: "IDN-3.me getMe (contracts.md §1)"
+      tags:
+        - "access"
+      x-procedure-builder: "authed"
+      x-actor-fields-from-session:
+        - "userId"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Success: the tRPC result envelope."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "result"
+                properties:
+                  result:
+                    type: "object"
+                    required:
+                      - "data"
+                    properties:
+                      data:
+                        "$ref": "#/components/schemas/GetMeResponse"
+        "400":
+          description: "Refusal: RequestValidationFailed."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "RequestValidationFailed"
+                          httpStatus:
+                            const: 400
+        "401":
+          description: "Refusal: NotAuthenticated."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "NotAuthenticated"
+                          httpStatus:
+                            const: 401
+        "500":
+          "$ref": "#/components/responses/Unexpected"
+      parameters:
+        - name: "input"
+          in: "query"
+          required: true
+          description: "The procedure input, JSON-encoded (tRPC 11, non-batched)."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {}
   "/api/trpc/verification.submit":
     post:
       operationId: "verification_submit"
@@ -420,6 +501,84 @@ paths:
                 - "paymentInstructions"
                 - "consentAccepted"
                 - "consentVersion"
+  "/api/trpc/verification.createDocumentUpload":
+    post:
+      operationId: "verification_createDocumentUpload"
+      summary: "VER-2.upload createDocumentUpload (contracts.md §2)"
+      tags:
+        - "verification"
+      x-procedure-builder: "authed"
+      x-actor-fields-from-session:
+        - "businessId"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Success: the tRPC result envelope."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "result"
+                properties:
+                  result:
+                    type: "object"
+                    required:
+                      - "data"
+                    properties:
+                      data:
+                        "$ref": "#/components/schemas/CreateDocumentUploadResponse"
+        "400":
+          description: "Refusal: RequestValidationFailed."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "RequestValidationFailed"
+                          httpStatus:
+                            const: 400
+        "401":
+          description: "Refusal: NotAuthenticated."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "NotAuthenticated"
+                          httpStatus:
+                            const: 401
+        "500":
+          "$ref": "#/components/responses/Unexpected"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties: {}
   "/api/trpc/verification.approve":
     post:
       operationId: "verification_approve"
@@ -2304,6 +2463,324 @@ paths:
                 - "location"
                 - "description"
                 - "openToTrade"
+  "/api/trpc/inventory.scan.createUpload":
+    post:
+      operationId: "inventory_scan_createUpload"
+      summary: "INV-2.scanUpload createScanUpload (contracts.md §5)"
+      tags:
+        - "inventory"
+      x-procedure-builder: "authed"
+      x-actor-fields-from-session:
+        - "sellerId"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Success: the tRPC result envelope."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "result"
+                properties:
+                  result:
+                    type: "object"
+                    required:
+                      - "data"
+                    properties:
+                      data:
+                        "$ref": "#/components/schemas/CreateScanUploadResponse"
+        "400":
+          description: "Refusal: RequestValidationFailed."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "RequestValidationFailed"
+                          httpStatus:
+                            const: 400
+        "401":
+          description: "Refusal: NotAuthenticated."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "NotAuthenticated"
+                          httpStatus:
+                            const: 401
+        "409":
+          description: "Refusal: IndividualSellerProfileIncomplete."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "IndividualSellerProfileIncomplete"
+                          httpStatus:
+                            const: 409
+        "500":
+          "$ref": "#/components/responses/Unexpected"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties: {}
+  "/api/trpc/inventory.scan.recognize":
+    post:
+      operationId: "inventory_scan_recognize"
+      summary: "INV-2.scan recognizeScan (contracts.md §5)"
+      tags:
+        - "inventory"
+      x-procedure-builder: "authed"
+      x-actor-fields-from-session:
+        - "sellerId"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Success: the tRPC result envelope."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "result"
+                properties:
+                  result:
+                    type: "object"
+                    required:
+                      - "data"
+                    properties:
+                      data:
+                        "$ref": "#/components/schemas/RecognizeScanResponse"
+        "400":
+          description: "Refusal: RequestValidationFailed, ScanImageInvalid."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "RequestValidationFailed"
+                              - "ScanImageInvalid"
+                          httpStatus:
+                            const: 400
+        "401":
+          description: "Refusal: NotAuthenticated."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "NotAuthenticated"
+                          httpStatus:
+                            const: 401
+        "409":
+          description: "Refusal: IndividualSellerProfileIncomplete."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "IndividualSellerProfileIncomplete"
+                          httpStatus:
+                            const: 409
+        "500":
+          "$ref": "#/components/responses/Unexpected"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                uploadKey:
+                  type: "string"
+                rows:
+                  type: "integer"
+                  minimum: 1
+                  maximum: 4
+                cols:
+                  type: "integer"
+                  minimum: 1
+                  maximum: 4
+              required:
+                - "uploadKey"
+                - "rows"
+                - "cols"
+  "/api/trpc/inventory.createBatch":
+    post:
+      operationId: "inventory_createBatch"
+      summary: "INV-2.batch createListingBatch (contracts.md §5)"
+      tags:
+        - "inventory"
+      x-procedure-builder: "authed"
+      x-actor-fields-from-session:
+        - "sellerId"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Success: the tRPC result envelope."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "result"
+                properties:
+                  result:
+                    type: "object"
+                    required:
+                      - "data"
+                    properties:
+                      data:
+                        "$ref": "#/components/schemas/CreateListingBatchResponse"
+        "400":
+          description: "Refusal: RequestValidationFailed."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "RequestValidationFailed"
+                          httpStatus:
+                            const: 400
+        "401":
+          description: "Refusal: NotAuthenticated."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "NotAuthenticated"
+                          httpStatus:
+                            const: 401
+        "409":
+          description: "Refusal: IndividualSellerProfileIncomplete, SellerNotVerified."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "IndividualSellerProfileIncomplete"
+                              - "SellerNotVerified"
+                          httpStatus:
+                            const: 409
+        "500":
+          "$ref": "#/components/responses/Unexpected"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                items:
+                  type: "array"
+                  items:
+                    "$ref": "#/components/schemas/ListingBatchItem"
+                  minItems: 1
+                  maxItems: 16
+              required:
+                - "items"
   "/api/trpc/inventory.createBundle":
     post:
       operationId: "inventory_createBundle"
@@ -13054,6 +13531,10 @@ components:
         setId:
           type: "string"
           pattern: "^[a-z][0-9a-z]{23}$"
+        setCode:
+          type: "string"
+        setName:
+          type: "string"
         kind:
           "$ref": "#/components/schemas/CatalogKind"
         name:
@@ -13387,6 +13868,36 @@ components:
         - "decision"
     CreateComprobanteUploadResponse:
       "$ref": "#/components/schemas/UploadTicketDTO"
+    CreateDocumentUploadResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        uploadKey:
+          type: "string"
+        signedUrl:
+          type: "string"
+        token:
+          type: "string"
+      required:
+        - "uploadKey"
+        - "signedUrl"
+        - "token"
+    CreateListingBatchResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        results:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/ListingBatchResult"
+        created:
+          type: "number"
+        decision:
+          "$ref": "#/components/schemas/ExplanationDTO"
+      required:
+        - "results"
+        - "created"
+        - "decision"
     CreateListingResponse:
       type: "object"
       additionalProperties: false
@@ -13437,6 +13948,20 @@ components:
         - "paymentInstructions"
         - "expiresAt"
         - "decision"
+    CreateScanUploadResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        uploadKey:
+          type: "string"
+        signedUrl:
+          type: "string"
+        token:
+          type: "string"
+      required:
+        - "uploadKey"
+        - "signedUrl"
+        - "token"
     CreateTopUpProofUploadResponse:
       type: "object"
       additionalProperties: false
@@ -13666,6 +14191,7 @@ components:
                 - "InsufficientQuantity"
                 - "ListingNotFound"
                 - "ListingNotOwnedByCaller"
+                - "ScanImageInvalid"
                 - "ListingNotPurchasable"
                 - "InvalidSearchArea"
                 - "SearchFilterTooBroad"
@@ -14072,6 +14598,40 @@ components:
         - "run"
     GetListingResponse:
       "$ref": "#/components/schemas/ListingDetailDTO"
+    GetMeResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        userId:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        displayName:
+          type: "string"
+        emailVerified:
+          type: "boolean"
+        isAdmin:
+          type: "boolean"
+        sellerKind:
+          "$ref": "#/components/schemas/SellerKind"
+        verification:
+          type: "string"
+          enum:
+            - "none"
+            - "Pending"
+            - "Approved"
+            - "Rejected"
+        capabilities:
+          type: "object"
+          additionalProperties:
+            type: "boolean"
+      required:
+        - "userId"
+        - "displayName"
+        - "emailVerified"
+        - "isAdmin"
+        - "sellerKind"
+        - "verification"
+        - "capabilities"
     GetMyApplicationStatusResponse:
       type: "object"
       additionalProperties: false
@@ -14505,6 +15065,86 @@ components:
         - "rows"
         - "nextCursor"
         - "unreadTotal"
+    ListingBatchItem:
+      type: "object"
+      additionalProperties: false
+      properties:
+        itemRef:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        condition:
+          "$ref": "#/components/schemas/Condition"
+        priceCop:
+          type: "integer"
+          minimum: 1000
+          maximum: 100000000
+        quantity:
+          type: "integer"
+          minimum: 1
+          maximum: 999
+        location:
+          anyOf:
+            - type: "object"
+              additionalProperties: false
+              properties:
+                lat:
+                  type: "number"
+                lng:
+                  type: "number"
+              required:
+                - "lat"
+                - "lng"
+            - type: "null"
+        description:
+          type: "string"
+          maxLength: 1000
+        openToTrade:
+          type: "boolean"
+      required:
+        - "itemRef"
+        - "condition"
+        - "priceCop"
+        - "quantity"
+        - "location"
+        - "description"
+        - "openToTrade"
+    ListingBatchResult:
+      type: "object"
+      additionalProperties: false
+      properties:
+        index:
+          type: "number"
+        ok:
+          type: "boolean"
+        listingId:
+          anyOf:
+            - type: "string"
+              pattern: "^[a-z][0-9a-z]{23}$"
+            - type: "null"
+        state:
+          anyOf:
+            - "$ref": "#/components/schemas/ListingState"
+            - type: "null"
+        availability:
+          anyOf:
+            - type: "number"
+            - type: "null"
+        code:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        decision:
+          anyOf:
+            - "$ref": "#/components/schemas/ExplanationDTO"
+            - type: "null"
+      required:
+        - "index"
+        - "ok"
+        - "listingId"
+        - "state"
+        - "availability"
+        - "code"
+        - "decision"
     ListingChangeResponse:
       type: "object"
       additionalProperties: false
@@ -14557,6 +15197,13 @@ components:
               const: "Withdrawn"
             - type: "string"
               const: "Deactivated"
+        version:
+          type: "number"
+        catalogEntryId:
+          anyOf:
+            - type: "string"
+              pattern: "^[a-z][0-9a-z]{23}$"
+            - type: "null"
         decision:
           "$ref": "#/components/schemas/ExplanationDTO"
       required:
@@ -15062,6 +15709,18 @@ components:
             - type: "string"
               format: "date-time"
             - type: "null"
+        businessId:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        paymentInstructions:
+          anyOf:
+            - "$ref": "#/components/schemas/OrderPaymentInstructionsDTO"
+            - type: "null"
+        comprobanteUploadedAt:
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
         decision:
           "$ref": "#/components/schemas/ExplanationDTO"
       required:
@@ -15233,6 +15892,40 @@ components:
         - "status"
         - "acceptedIntoCollectionId"
         - "createdAt"
+    RecognizeScanResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        scanId:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        rows:
+          type: "number"
+        cols:
+          type: "number"
+        recognition:
+          type: "string"
+          enum:
+            - "unavailable"
+            - "done"
+        model:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        slots:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/ScanSlotDTO"
+        decision:
+          "$ref": "#/components/schemas/ExplanationDTO"
+      required:
+        - "scanId"
+        - "rows"
+        - "cols"
+        - "recognition"
+        - "model"
+        - "slots"
+        - "decision"
     ReconcileResponse:
       anyOf:
         - type: "object"
@@ -15449,6 +16142,34 @@ components:
         - "ratingSnapshot"
         - "textSnapshot"
         - "at"
+    ScanCandidateDTO:
+      type: "object"
+      additionalProperties: false
+      properties:
+        catalogEntryId:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        confidence:
+          type: "number"
+      required:
+        - "catalogEntryId"
+        - "confidence"
+    ScanSlotDTO:
+      type: "object"
+      additionalProperties: false
+      properties:
+        row:
+          type: "number"
+        col:
+          type: "number"
+        candidates:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/ScanCandidateDTO"
+      required:
+        - "row"
+        - "col"
+        - "candidates"
     SearchArea:
       type: "object"
       additionalProperties: false

@@ -5,7 +5,7 @@ import type { CuidId, IsoDate, IsoInstant } from './types.js';
 // adapters live in modules/*/infra/ (lint tezg/no-direct-io); simulated ones in test-support/simulated/.
 
 /** Buckets of AD-SYS-8 rule 5. `upload-quarantine` has no read path, ever. */
-export type Bucket = 'upload-quarantine' | 'ver-documents' | 'order-comprobantes' | 'topup-proofs';
+export type Bucket = 'upload-quarantine' | 'ver-documents' | 'order-comprobantes' | 'topup-proofs' | 'card-scans';
 
 export interface ObjectStorage {
   /** A signed direct-upload ticket into `upload-quarantine`, valid 2 h (AD-SYS-8 rule 5.1). */
@@ -51,4 +51,16 @@ export interface EmailSender {
 export interface TopUpConfirmationPort {
   confirm(topUpRequestId: CuidId, actorId: CuidId): Promise<void>;
   reject(topUpRequestId: CuidId, reason: string, actorId: CuidId): Promise<void>;
+}
+
+/**
+ * Card recognition for scan to list (decision log Impl-2 #49): which catalog card sits in each pocket of a photographed
+ * page of up to 4 × 4 cards. No model exists yet; until one is trained and deployed the composition binds a recognizer
+ * that answers `null` ("not available"), and the seller names each card by hand. A model's slots are zero-based
+ * (row, col) pockets with candidate catalog ids and a confidence between 0 and 1.
+ */
+export interface CardRecognizer {
+  recognize(input: { image: Uint8Array; contentType: 'image/jpeg' | 'image/png'; rows: number; cols: number }): Promise<
+    { model: string; slots: { row: number; col: number; candidates: { catalogEntryId: string; confidence: number }[] }[] } | null
+  >;
 }

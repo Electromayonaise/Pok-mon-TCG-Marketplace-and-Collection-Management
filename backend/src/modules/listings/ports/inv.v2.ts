@@ -3,6 +3,7 @@
 import type { AuditLog } from '../../../shared-kernel/audit.js';
 import type { OutboxV2 } from '../../../shared-kernel/events.js';
 import type { Clock, IdGenerator, TransactionRunner } from '../../../shared-kernel/ports.js';
+import type { MalwareScanner, ObjectStorage } from '../../../shared-kernel/external.js';
 import type { GetEntriesRequest, GetEntriesResponse, ResolveItemRefsRequest, ResolveItemRefsResponse } from '../../catalog/index.js';
 import type { GetSellerKindsRequest, GetSellerKindsResponse, GetSellerVerificationRequest, GetSellerVerificationResponse, RequireListingEligibilityRequest, RequireListingEligibilityResponse } from '../../identity/index.js';
 
@@ -34,6 +35,8 @@ export interface InvV2Deps {
   ids: IdGenerator;
   outbox: OutboxV2;
   audit: AuditLog;
+  storage: ObjectStorage;
+  scanner: MalwareScanner;
   catalog: CatalogForInv;
   identity: IdentityForInv;
 }

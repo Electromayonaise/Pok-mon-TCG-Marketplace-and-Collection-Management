@@ -72,6 +72,9 @@ export interface CatalogFilters {
 export interface CatalogEntryDTO {
   catalogEntryId: CuidId;
   setId: CuidId;
+  /** The set's code and display name ("SV3.5", "Escarlata y Púrpura—151"), so a client can name the set (decision log Impl-2 #45). Always present on reads; optional so the contract stays additive. */
+  setCode?: string;
+  setName?: string;
   kind: CatalogKind;
   name: string;
   number: string;

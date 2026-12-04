@@ -190,6 +190,11 @@ DSC and VAL own no tables. Their "R" coverage is a concurrency-safe, repeat-safe
 - **Concurrency / idempotency:** not idempotent by design: N calls write N audit rows, because every read is audited. There is no contended state.
 - **Time:** `Clock`, once (`now` for the audit rows). The fact timestamps are stored instants, returned as they are.
 - **Latency budget (NFR):** interactive read p95 ≤ 1,000 ms at N = 1 (NFR-SYS-9).
+- **Variant IDN-3.me — `access.me()`, the caller's own capabilities** (frontend enabler BE-1, `frontend/docs/FRONTEND_PLAN.md` §4; decision log Impl-2 #44). An `authed` query, so no admin: the actor reads only themselves.
+  - P: a session (else `NotAuthenticated`, HTTP 401).
+  - Q: `{ userId, displayName, emailVerified, isAdmin, sellerKind, verification, capabilities }`, the same FR-IDN-1 derivation as I3 for the session user, plus the display name of P-IDN.names. Zero writes: nothing is audited, because an account reading its own capabilities is not support access (an admin reading another account still uses IDN-3, audited).
+  - I: AD-IDN-1 rules 2 and 4 (one fact read, no cache); AD-SYS-8 rule 2 (the actor is the session's, never the input's).
+  - Tests: `src/server/composition-access.test.ts`, "access.me over HTTP": no session → 401; a buyer, an individual seller and an admin each read their own; a `userId` in the input → 400.
 
 ---
 
@@ -266,6 +271,8 @@ DSC and VAL own no tables. Their "R" coverage is a concurrency-safe, repeat-safe
 - **Concurrency / idempotency:** a double submit produces one `Pending` row and one `ApplicationAlreadyPending` (`[VER-2.I1]`). Submit racing `completeIndividualProfile` → exactly one wins (IDN-1; `[VER-2.I2]`, the end-to-end form of `[IDN-1.MEC]`).
 - **Time:** `Clock`, once. The cooldown is half-open: refused for `now < reapplyNotBefore`, accepted at `now = reapplyNotBefore` (FR-VER-6 boundary test: 1 s before is refused, the exact instant succeeds).
 - **Latency budget (NFR):** command p95 ≤ 800 ms at N = 1, excluding the upload transfer (NFR-SYS-9). Upload plus validation p95 ≤ 10 s on 10 Mbps (NFR-VER-4), measured in the Phase 3 NFR plan.
+- **Variant VER-2.upload — `verification.createDocumentUpload()`, the upload ticket for one document** (frontend enabler BE-2; decision log Impl-2 #48). An `authed` command with zero writes: the ticket of AD-SYS-8 rule 5.1 for the key `business-document/<businessId>/<cuid2>`, the prefix P3 requires, so a caller can only ever submit documents they uploaded. The comprobante (ORD) and top-up proof (COM) already had theirs; the application form could not attach documents without this one.
+  - Tests: `src/server/composition-verification.test.ts`, "verification.createDocumentUpload over HTTP": the ticket is the caller's prefix; the uploaded bytes then pass VER-2 P3.
 
 ### Operation: `getApplicationForReview(applicationId: CuidId, actorId: CuidId, now: Instant): Promise<ApplicationReviewDTO>`
 
@@ -555,6 +562,11 @@ DSC and VAL own no tables. Their "R" coverage is a concurrency-safe, repeat-safe
 - **Concurrency / idempotency:** two concurrent creates of the same `(seller, item, condition)` → one unit, both listings linked to it, and the unit's quantity is the first insert's (50 × 100). Not idempotent across retries: two calls create two listings on one pool, which FR-INV-1's acceptance requires.
 - **Time:** `Clock`, once.
 - **Latency budget (NFR):** p95 ≤ 800 ms at N = 1 (NFR-INV-4).
+- **Variants INV-2.scanUpload, INV-2.scan and INV-2.batch — scan to list** (decision log Impl-2 #49). A seller photographs up to a 4 × 4 page of cards; a recognizer names the card in each pocket; the seller checks each one and publishes them all at once.
+  - `inventory.scan.createUpload()`: P the caller may list (IDN-2); Q the upload ticket of AD-SYS-8 rule 5.1 for `card-scan/<sellerId>/<cuid2>`. Zero writes.
+  - `inventory.scan.recognize({ uploadKey, rows, cols })` (1–4 each): P the caller may list; the photo is the caller's, at most 10 MB, a JPEG or PNG by its bytes, and clean (else `ScanImageInvalid` citing `cause`: missing, size, magic or scanner). Q the photo is kept in the `card-scans` bucket under `<sellerId>/<scanId>` (the future model's training data), the `CardRecognizer` port names candidates per pocket, unknown catalog ids are dropped, and the answer has one slot per pocket, row by row. No model is deployed yet: the port answers null and the decision is `ScanRecognitionUnavailable` (`allowedWithNotice`), never an error. No database row is written.
+  - `inventory.createBatch({ items })` (1–16): each item is an INV-2 `createListing` of its own, in order; a refusal of one item is that item's result (its code and its decision) and does not stop the others. Q `{ results, created }` with `ListingBatchCreated`.
+  - Tests: `src/server/composition-scan.test.ts`; `src/modules/listings/scan-domain.test.ts`.
 
 ### Operation: `applyCommissionProjection(tx: Tx, event: { type: 'CommissionBalanceExhausted' | 'CommissionBalanceReplenished'; businessId: CuidId; ledgerSeq: number; balanceAfter: number }, now: Instant): Promise<{ applied: boolean; listingsChanged: number }>`
 
@@ -1321,6 +1333,10 @@ Codes marked † were proposed by this document (§16) and adopted at the Phase 
 | `FxSourceHealthy` | — (stored only) | catalog | `catalog.fx.breaker` read of a closed breaker, citing `{ consecutiveFailures, failureThreshold }` (S-FR-CAT-8.breaker; Story 4.6) | "La fuente de la TRM responde; fallos seguidos: {consecutiveFailures} de {failureThreshold} antes de pausarla." | no |
 | `FxSourceProbing` | — (stored only) | catalog | `catalog.fx.breaker` read of a half-open breaker: one probe is in flight, citing `{ consecutiveFailures, retryAt }` (S-FR-CAT-8.breaker; Story 4.6) | "Estamos probando de nuevo la fuente de la TRM con una sola consulta; la prueba vence a las {retryAt}." | no |
 | `ListingActive` | — (stored only) | listings | INV-2 Q4 and S-FR-INV-10 `allowed`: a listing that is visible, unpaused and, for a business, verified (the rule of decision log Impl-1 #16) | "La publicación está activa." | no |
+| `ScanRecognized` | — (stored only) | listings | INV-2.scan `allowed`: the recognizer named candidates for some pockets, citing `{ recognized, slots, model }` (decision log Impl-2 #49) | "Reconocimos {recognized} de {slots} cartas. Revisa cada una antes de publicar." | no |
+| `ScanRecognitionUnavailable` | — (stored only) | listings | INV-2.scan `allowedWithNotice`: no recognition model is deployed yet, citing `{ slots }` (decision log Impl-2 #49) | "El reconocimiento automático de cartas aún no está disponible. Guardamos tu foto; elige cada carta para publicarla." | no |
+| `ListingBatchCreated` | — (stored only) | listings | INV-2.batch, citing `{ created, requested }` (decision log Impl-2 #49) | "Publicaste {created} de {requested} cartas." | no |
+| `ScanImageInvalid` | 400 | listings | INV-2.scan P (decision log Impl-2 #49) | "La foto no se pudo usar: {cause}." | no |
 | `ListingPausedBalanceExhausted` | — (stored only) | listings | INV-2 Q4 and INV-3 Q4 `paused`: a business listing whose commission projection is absent or paused (AD-INV-3 rule 3). A DecisionCode (list below) that had no template (the rule of decision log Impl-1 #16) | "La publicación está pausada hasta que la tienda recargue su saldo de comisión." | no |
 | `ListingHidden` | — (stored only) | listings | S-FR-INV-10: the owner reads a listing an admin hid; the reason is cited, not interpolated (the rule of decision log Impl-1 #16) | "Un administrador ocultó esta publicación; el motivo está en el detalle." | no |
 | `ListingWithdrawn` | — (stored only) | listings | S-FR-INV-10: the owner reads a listing withdrawn by a rejected application (FR-INV-8; the rule of decision log Impl-1 #16) | "Retiramos esta publicación porque la solicitud de la tienda fue rechazada." | no |

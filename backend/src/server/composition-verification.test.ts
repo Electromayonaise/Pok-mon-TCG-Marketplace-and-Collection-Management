@@ -33,6 +33,41 @@ describe('verification.submit over HTTP (VER-2, S-FR-IDN-7)', () => {
   });
 });
 
+describe('verification.createDocumentUpload over HTTP (VER-2.upload, BE-2)', () => {
+  const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+
+  it('without a session it is NotAuthenticated 401 and no ticket is issued', async () => {
+    const { status, json } = await post('verification.createDocumentUpload', {});
+    expect([status, json.error?.code]).toEqual([401, 'NotAuthenticated']);
+    expect(storage.issuedTickets).toHaveLength(0);
+  });
+
+  it('issues a ticket under the caller\'s own prefix, and a document uploaded with it passes VER-2 P3', async () => {
+    await user(db, { id: id('andres') });
+    const cookie = await signIn(id('andres'));
+    const { status, json } = await post('verification.createDocumentUpload', {}, cookie);
+    expect(status).toBe(200);
+    const ticket = json.result?.data as { uploadKey: string; signedUrl: string; token: string };
+    expect(ticket.uploadKey).toMatch(new RegExp(`^business-document/${id('andres')}/[a-z][0-9a-z]{23}$`));
+    expect(storage.issuedTickets.map((t) => t.key)).toEqual([ticket.uploadKey]);
+
+    storage.simulateDirectUpload(ticket.uploadKey, PDF, 'application/pdf');
+    const submitted = await post('verification.submit', {
+      businessName: 'Cartas Andrés', legalIdentity: { type: 'NIT', number: '9001234568' }, documentUploadKeys: [ticket.uploadKey],
+      externalPresenceUrl: 'https://instagram.com/cartasandres', city: 'Medellín',
+      paymentInstructions: { bankName: 'Bancolombia', accountType: 'savings', accountNumber: '12345678901', holderName: 'Andrés', qrUploadKey: null },
+      consentAccepted: true, consentVersion: 'privacy-v1',
+    }, cookie);
+    expect(submitted.status).toBe(200);
+  });
+
+  it('the business id comes from the session only: a businessId in the input is RequestValidationFailed 400', async () => {
+    await user(db, { id: id('andres') });
+    const { status, json } = await post('verification.createDocumentUpload', { businessId: id('mallory') }, await signIn(id('andres')));
+    expect([status, json.error?.code]).toEqual([400, 'RequestValidationFailed']);
+  });
+});
+
 describe('verification.approve and verification.reject over HTTP (VER-1, S-FR-IDN-7)', () => {
   it('a signed-in non-admin is AdminOnly 403, and the application stays Pending', async () => {
     const applicationId = await business(db, id('andres'), 'Pending');

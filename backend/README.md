@@ -167,6 +167,41 @@ Things to know:
 
 The pages that need a session (`/coleccion`, `/mensajes`) send you to `/ingresar` first and then bring you back.
 
+### The demo marketplace (`npm run seed:demo`)
+
+For trying every feature by hand, especially from the [frontend](../frontend/README.md), there is a richer seed: an account for every role and a marketplace in every state.
+
+```bash
+npm run db:up
+npm run seed:demo     # resets and migrates the database in DATABASE_URL (tezg_dev by default), then seeds it
+```
+
+**The seed drops the database first.** Point `DATABASE_URL` at another database to keep `tezg_dev`. It refuses to run when `NODE_ENV` is `production`.
+
+It writes through the real procedures, not raw SQL. [`test-support/demo/demo-seed.ts`](test-support/demo/demo-seed.ts) composes the app in-process and acts as each person on a virtual clock that walks from 90 days ago to now, sweeping the outbox after every step. So the ledgers, projections, events, prompts and audit rows are the ones the service itself writes. Only the users (sign-up needs mail, which is unwired) and the catalog sets (no procedure creates them) are inserted directly. The seed runs as the Vitest project `demo-seed`, whose one test also checks what it wrote.
+
+| Account | Password | Role and state |
+|---|---|---|
+| `admin.demo@tezg.test` | `clave-demo-admin` | Admin (Sebastián). Queues hold one application to review and one top-up to confirm; the moderation log has one hidden listing and one hidden review |
+| `camila.demo@tezg.test` | `clave-demo-camila` | Buyer. Orders closed, paid and waiting for the shop, and cancelled; the binder "Mi carpeta 151" with value and trend; a wishlist; a pending post-purchase prompt; an unread message; a counter-offer from Valentina waiting on her |
+| `julian.demo@tezg.test` | `clave-demo-julian` | Buyer and collector. An order not paid yet, an expired one, a completed trade, an open offer, a withdrawn one; reviews he wrote |
+| `valentina.demo@tezg.test` | `clave-demo-valentina` | Individual seller in Bogotá, listings open to trade, offers received |
+| `mateo.demo@tezg.test` | `clave-demo-mateo` | Individual seller in Medellín; one listing hidden by moderation (counterfeit) |
+| `andres.demo@tezg.test` | `clave-demo-andres` | Verified shop "Cartas Andrés" (Medellín). Funded commission balance, a rejected top-up, a sealed product, a bundle, an order waiting for his payment confirmation |
+| `lucia.demo@tezg.test` | `clave-demo-lucia` | Verified shop "Dragón Rojo TCG" (Cali). Its balance ran out after a big sale, so its listings are paused; its top-up waits for the admin |
+| `paradise.demo@tezg.test` | `clave-demo-paradise` | Shop "Tienda Pokeparadise", application pending: listings without the verified badge, not purchasable |
+| `buho.demo@tezg.test` | `clave-demo-buho` | Shop "El Búho Coleccionable", application rejected (it may reapply) |
+
+The catalog is 16 cards and 2 sealed products from the Scarlet & Violet era. The feed ran 11 times over the 90 days, so prices have a history and collections have trends. Card images are links to `images.pokemontcg.io`. The seed's documents, comprobantes and top-up proofs went through an in-memory storage that only lives while the seed runs, so opening one of them finds nothing. Files uploaded later through the app, with the development adapters on, open normally.
+
+To use the accounts from the frontend, start the backend on the seeded database with the frontend's origin as `BETTER_AUTH_URL`, and with the development adapters on, so uploads, sign-up, feed runs and TRM retries work (BE-2, decision log Impl-2 #48; refused when `NODE_ENV` is production):
+
+```bash
+TEZG_DEV_ADAPTERS=1 BETTER_AUTH_URL=http://localhost:5173 npx next dev --port 4000
+```
+
+With the adapters on, uploads are stored under `.dev-storage/`, and a sign-up's verification link is printed to this console.
+
 ### Use the API directly (tRPC over HTTP)
 
 This is the main way to use TEZG today. Every procedure is one HTTP request; batching is off:
@@ -265,6 +300,18 @@ Results and evidence: the walkthrough [`walkthrough-impl2.md`](_bmad-output/impl
 | `gate:evidence` fails after `npm run nfr:k6` | k6 overwrites the committed `k6-summary.json` | `git checkout -- _bmad-output/test-artifacts/evidence/impl2/k6-summary.json`, or record the new run with `npm run gen:evidence` |
 | `sorry, too many clients already` | Postgres allows fewer than the 200 connections the race tests use | Use the Compose Postgres (`npm run db:up`), which sets `max_connections=200` |
 | `docker compose up` build fails at `npm ci` behind a proxy | The build stage does not trust the proxy's certificate | Use Option B |
+
+## Scan to list (the card model comes later)
+
+A seller photographs a page of up to 4 × 4 cards and publishes them all at once (decision log Impl-2 #49). Everything around the recognition model is built; the model is not:
+
+| Procedure | What it does |
+|---|---|
+| `inventory.scan.createUpload` | An upload ticket for `card-scan/<sellerId>/<id>`, for a caller who may list |
+| `inventory.scan.recognize({ uploadKey, rows, cols })` | Checks the photo (own key, 10 MB, JPEG or PNG, scanner), keeps it in the `card-scans` bucket as future training data, and asks the `CardRecognizer` for candidates per pocket. With no model it answers `recognition: 'unavailable'` and empty pockets, explained by `ScanRecognitionUnavailable`, never an error |
+| `inventory.createBatch({ items })` | Up to 16 `inventory.create` calls, each in its own transaction; one refused item does not stop the others |
+
+To deploy a model, write an adapter implementing `CardRecognizer` (`src/shared-kernel/external.ts`): given the image and the grid, it returns `{ model, slots: [{ row, col, candidates: [{ catalogEntryId, confidence }] }] }`. Bind it as `recognizer` in `app/_server/runtime.ts`. The service drops candidates that name no catalog entry, keeps the best five per pocket, and the frontend preselects the best one. Tests: `src/server/composition-scan.test.ts` (the harness's `recognizer.answer` plays a model) and `src/modules/listings/scan-domain.test.ts`.
 
 ## What Impl-2 delivers
 

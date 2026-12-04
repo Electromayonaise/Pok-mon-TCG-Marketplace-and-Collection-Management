@@ -15,7 +15,7 @@ import { AdminEventsServiceV2 } from '../shared-kernel/admin-events.js';
 import { OutboxDispatcherV2, type DeliveryHandler, type SubscriberName } from '../shared-kernel/dispatcher.js';
 import { NotImplementedError, UnexpectedError } from '../shared-kernel/errors.js';
 import type { EventPayloads } from '../shared-kernel/events.js';
-import type { CatalogFeedSource, FxRateSource, MalwareScanner, ObjectStorage } from '../shared-kernel/external.js';
+import type { CardRecognizer, CatalogFeedSource, FxRateSource, MalwareScanner, ObjectStorage } from '../shared-kernel/external.js';
 import { CuidIds } from '../shared-kernel/infra/cuid-ids.js';
 import { PgAdminEventsRepository } from '../shared-kernel/infra/pg-admin-events.js';
 import { PgAuditLog } from '../shared-kernel/infra/pg-audit.js';
@@ -138,6 +138,8 @@ export interface AppDeps {
   scanner?: MalwareScanner;
   feed?: CatalogFeedSource;
   fx?: FxRateSource;
+  /** Scan to list (decision log Impl-2 #49): the card model. Absent until one is trained and deployed: scans then name no card. */
+  recognizer?: CardRecognizer;
   /** S-7: the key of the caller IP's HMAC; without one no request names an IP, so MSG-2's per-IP limit is skipped. */
   ipHmacKey?: string;
   /** S-9: the `JOBS_SECRET` bearer of `/api/jobs/*` (Story 1.6); without one every job request is refused. */
@@ -158,7 +160,9 @@ function resolvers(s: { idn: IdnServiceV2; ver: VerServiceV2; cat: CatServiceV2;
   return {
     'access.completeIndividualProfile': (input, userId) => s.idn.completeIndividualProfile({ ...input, userId }),
     'access.traceCapabilities': (input, adminId) => s.idn.traceCapabilities({ ...input, adminId }),
+    'access.me': (_input, userId) => s.idn.getMe({ userId }),
     'verification.submit': (input, businessId) => s.ver.submitApplication({ ...input, businessId }),
+    'verification.createDocumentUpload': (_input, businessId) => s.ver.createDocumentUpload({ businessId }),
     'verification.approve': ({ applicationId }, adminId) => s.ver.decideApplication({ applicationId, decision: { kind: 'approve' }, adminId }),
     'verification.reject': ({ applicationId, reasonCode, note }, adminId) =>
       s.ver.decideApplication({ applicationId, decision: { kind: 'reject', reasonCode, note }, adminId }),
@@ -182,6 +186,10 @@ function resolvers(s: { idn: IdnServiceV2; ver: VerServiceV2; cat: CatServiceV2;
     'catalog.feed.quarantine': ({ runId, reasonCode, cursor }, actorId) => s.cat.listQuarantinedRows({ actorId, runId, cursor, ...(reasonCode ? { reasonCode } : {}) }),
     'inventory.create': (input, sellerId) => s.inv.createListing({ ...input, sellerId }),
     'inventory.createBundle': (input, sellerId) => s.inv.createBundle({ ...input, sellerId }),
+    // Scan to list (decision log Impl-2 #49).
+    'inventory.scan.createUpload': (_input, sellerId) => s.inv.createScanUpload({ sellerId }),
+    'inventory.scan.recognize': (input, sellerId) => s.inv.recognizeScan({ ...input, sellerId }),
+    'inventory.createBatch': (input, sellerId) => s.inv.createListingBatch({ ...input, sellerId }),
     // A public procedure has no session actor: a reader is never the owner here (the owner reads through `inventory.mine`).
     'inventory.get': ({ listingId }) => s.inv.getListing({ listingId, actorId: null }),
     'inventory.mine': ({ cursor }, sellerId) => s.inv.listMyListings({ sellerId, cursor }),
@@ -280,7 +288,7 @@ function resolvers(s: { idn: IdnServiceV2; ver: VerServiceV2; cat: CatServiceV2;
 export const WIRED_PROCEDURES: readonly string[] = Object.keys(resolvers({} as Parameters<typeof resolvers>[0]));
 
 export function compose({
-  pool, clock, sessions, handlers = {}, storage = UNWIRED_STORAGE, scanner = UNWIRED_SCANNER, feed = UNWIRED_FEED, fx = UNWIRED_FX, ipHmacKey, jobsSecret, log, auth,
+  pool, clock, sessions, handlers = {}, storage = UNWIRED_STORAGE, scanner = UNWIRED_SCANNER, feed = UNWIRED_FEED, fx = UNWIRED_FX, recognizer, ipHmacKey, jobsSecret, log, auth,
 }: AppDeps) {
   const ids = new CuidIds();
   const transactions = new PgTransactionRunner(pool);
@@ -291,7 +299,7 @@ export function compose({
   const idn = new IdnServiceV2({ repo, transactions, clock, ids, outbox, audit });
   const ver = new VerServiceV2({ repo, transactions, clock, ids, outbox, audit, storage, scanner });
   const cat = new CatServiceV2({ repo, transactions, clock, ids, outbox, audit, feed, fx });
-  const inv = new InvServiceV2({ repo, transactions, clock, ids, outbox, audit, catalog: cat, identity: idn });
+  const inv = new InvServiceV2({ repo, transactions, clock, ids, outbox, audit, storage, scanner, ...(recognizer ? { recognizer } : {}), catalog: cat, identity: idn });
   const dsc = new DscServiceV2({ repo, transactions, clock, ids, outbox, audit, catalog: cat, identity: idn });
   const ord = new OrdServiceV2({ repo, transactions, clock, ids, outbox, audit, storage, scanner, listings: inv, identity: ver });
   // COM's identity port spans IDN (P-IDN.capabilities) and VER (P-VER.name).

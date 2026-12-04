@@ -21,3 +21,6 @@ tools/lint/node_modules/
 /test-results-forensic/
 /.coverage/
 /.coverage-baseline/
+
+# BE-2 development adapters: local file storage
+/.dev-storage/

@@ -55,6 +55,7 @@ export const DOMAIN_ERRORS = {
   InsufficientQuantity: { owner: 'listings', trpc: 'CONFLICT' },
   ListingNotFound: { owner: 'listings', trpc: 'NOT_FOUND' },
   ListingNotOwnedByCaller: { owner: 'listings', trpc: 'FORBIDDEN' },
+  ScanImageInvalid: { owner: 'listings', trpc: 'BAD_REQUEST' },
   ListingNotPurchasable: { owner: 'listings', trpc: 'CONFLICT' },
   InvalidSearchArea: { owner: 'listings', trpc: 'BAD_REQUEST' },
   SearchFilterTooBroad: { owner: 'listings', trpc: 'BAD_REQUEST' },

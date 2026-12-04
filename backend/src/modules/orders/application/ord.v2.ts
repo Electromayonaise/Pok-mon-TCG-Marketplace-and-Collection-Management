@@ -421,6 +421,9 @@ export class OrdServiceV2 implements OrdV2UseCases {
       orderId: row.id, role: row.buyerId === actorId ? 'buyer' : 'business', status, listingTitle: row.listingSnapshot.title, qty: row.qty, totalCop: row.totalCop,
       expiresAt: row.expiresAt.toISOString(), buyerPaidConfirmedAt: row.buyerPaidConfirmedAt?.toISOString() ?? null,
       sellerReceivedConfirmedAt: row.sellerReceivedConfirmedAt?.toISOString() ?? null, buyerItemReceivedConfirmedAt: row.buyerItemReceivedConfirmedAt?.toISOString() ?? null,
+      businessId: row.businessId,
+      paymentInstructions: row.buyerId === actorId ? (row.paymentInstructionsSnapshot ?? null) : null,
+      comprobanteUploadedAt: row.comprobanteUploadedAt?.toISOString() ?? null,
       decision: explained(code, [{ rule, inputs: { orderId: row.id, at: factAt.toISOString() } }], at.toISOString(), code === 'OrderAwaitingBusiness' ? 'allowedWithNotice' : 'allowed'),
     };
   }
