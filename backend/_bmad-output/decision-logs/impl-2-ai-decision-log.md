@@ -995,3 +995,22 @@
 - **Evidence:** `src/server/composition-scan.test.ts` (11 tests), `src/modules/listings/scan-domain.test.ts` (7 tests); the router and fitness path counts move to 114 and 120.
 - **Artifact changed:** `operations.json`, the generated surface, `inv.v2.dto.ts`, `inv.v2.ts`, `domain/scan.ts`, `shared-kernel/external.ts`, `shared-kernel/codes.ts`, `shared-kernel/messages.test.ts` (three numeric placeholders), `composition.ts`, `contracts.md` (INV-2 variants and four §13 rows), `epics.source.mjs`, `epics.md`, `traceability-matrix.md`, `router.test.ts`, `sys_fitness.test.ts`, `test-support/http-app.ts`.
 - **Decided by:** Mateo.
+
+
+### 50. New advisories fail `gate:deps` on PR #15; cross-spawn is updated and effect is overridden to its patched 3.x (CI)
+
+- **Phase:** CI, PR #15 (the frontend branch).
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **Run** [47409241431](https://github.com/Electromayonaise/Pok-mon-TCG-Marketplace-and-Collection-Management/actions/runs/47409241431): `gate` failed in `gate:deps`, so `release` printed `Quality gate: FAIL`; `e2e` and `nfr-k6` passed. `main` last passed on 2026-11-15. The advisories were published after that, so the cause is new advisories against unchanged dependencies, not the PR's code:
+    - **cross-spawn 7.0.6** (critical): GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh. It comes in through `prisma` › `@prisma/dev` › `foreground-child`, and in `tools/lint` through `eslint`.
+    - **effect 3.20.0** (high): GHSA-7589-6fvf-x4pw. It is pinned by `@prisma/config`, which `prisma` and `better-auth`'s Prisma adapter bring into the production tree.
+  - **Fix:**
+    - cross-spawn: `npm audit fix` in `backend/` and `backend/tools/lint/` moves it to 7.1.2. Only the lockfiles change.
+    - effect: no Prisma release depends on a patched effect, and npm's own suggestion was a semver-major downgrade to prisma 6.12. Instead, `"overrides": { "effect": "3.22.6" }` takes the patched release in the same 3.x line.
+  - **Checks:** `prisma validate` and `prisma generate` pass; 793 of 793 unit tests pass; `check-deps.mjs` reports no high or critical advisory.
+  - **Not changed:**
+    - Next.js 16.4.1 has moderate advisories (fixed in 16.5.0), and typescript-eslint and minimatch in `tools/lint` have moderate ones. The gate counts only high and critical, so these are recorded here as known for a later upgrade.
+- **Agent default:** an override, not a new package, so the approved list is unchanged. Remove the override once `@prisma/config` itself depends on effect ≥ 3.22.1.
+- **Artifact changed:** `package.json` (`overrides`), `package-lock.json`, `tools/lint/package-lock.json`.
+- **Decided by:** Martín, on behalf of both.
