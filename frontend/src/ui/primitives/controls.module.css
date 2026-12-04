@@ -17,6 +17,8 @@
     border-radius: var(--radius-sm);
   }
 
+  /* A select sizes to its longest option; cap it so a long label never widens the page. */
+  .select { max-width: 100%; min-width: 0; }
   .textarea { min-height: 6rem; resize: vertical; }
   .select[aria-invalid='true'], .textarea[aria-invalid='true'] { border: 2px solid var(--status-error); }
 

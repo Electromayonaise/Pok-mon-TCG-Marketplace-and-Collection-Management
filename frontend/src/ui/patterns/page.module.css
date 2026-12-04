@@ -29,6 +29,8 @@
   :root[data-theme='crt'] .rowItem { border-color: var(--border-strong); }
   .rowItem h3 { margin: 0; font-size: 1.0625rem; }
   .split { display: grid; gap: var(--space-6); }
+  /* Grid items default to min-width: auto; a select with long option labels would widen the column past the screen. */
+  .split > * { min-width: 0; }
   @media (min-width: 860px) { .split { grid-template-columns: 1fr 1fr; } }
   .copyBox { font: var(--type-code); white-space: pre-wrap; padding: var(--space-3); background: var(--surface-sunken); border-radius: var(--radius-sm); border: 1px solid var(--border-hairline); }
 }

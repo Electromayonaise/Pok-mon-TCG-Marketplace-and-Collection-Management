@@ -5,7 +5,7 @@
   "description": "TEZG web client: a Vite + React SPA over the backend's HTTP API. Its only knowledge of the backend is contract/openapi.yaml.",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19"
   },
   "scripts": {
     "postinstall": "npm --prefix tools ci --no-audit --no-fund",

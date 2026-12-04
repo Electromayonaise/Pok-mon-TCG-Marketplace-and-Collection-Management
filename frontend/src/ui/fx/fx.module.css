@@ -28,9 +28,20 @@
   .segment label { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--target-min); }
   .segmentWrap { display: grid; gap: var(--space-1); margin-bottom: var(--space-4); justify-items: start; }
   .segmentLabel { font-weight: 600; }
+  :root[data-theme='crt'] .segmentLabel { text-transform: uppercase; } /* like every field label in CRT */
 
   .holo { display: grid; place-items: center; }
   .tracking { font: 400 1.25rem/1 var(--font-display); letter-spacing: 0.06em; padding: var(--space-6) 0; }
   .seal { display: inline-grid; place-items: center; width: 84px; height: 84px; color: var(--contrast); font-weight: 700; }
   .check { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target-min); }
+}
+
+/* GlitchText inside a heading. The vendored `.glitch` is a standalone display title (nowrap, clamp(2rem, 10vw, 8rem));
+   in an <h2> it forced the landing page to ~1850px wide. Its CSS is unlayered, so this override must be unlayered too
+   and more specific (two classes) to win: the effect takes the heading's own type and wraps like it. */
+.glitchFit:global(.glitch) {
+  margin: 0;
+  font: inherit;
+  white-space: normal;
+  cursor: inherit;
 }

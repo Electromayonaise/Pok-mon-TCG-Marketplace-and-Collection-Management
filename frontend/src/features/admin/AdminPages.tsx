@@ -22,6 +22,13 @@ import { PageHeading } from '../../ui/primitives/PageHeading';
 import { TextField } from '../../ui/primitives/TextField';
 import styles from '../../ui/patterns/page.module.css';
 
+// Backend enums are English codes; these are the words a person reads.
+const APPLICATION_STATUS: Record<string, string> = { Pending: 'Pendiente', Approved: 'Aprobada', Rejected: 'Rechazada' };
+const INGEST_STATUS: Record<string, string> = { Running: 'En curso', Completed: 'Completada', Failed: 'Falló' };
+const ORDER_STATUS_ADMIN: Record<string, string> = {
+  AwaitingPayment: 'Esperando pago', Paid: 'Pagado', PaymentConfirmed: 'Pago confirmado', Closed: 'Cerrado', Cancelled: 'Cancelado', Expired: 'Vencido',
+};
+
 function Outcome({ a }: { a: ActionState }) {
   if (a.refusal) return <ExplainabilityBanner focusOnMount decision={a.refusal} surface="admin" />;
   if (a.failure) return <Banner focusOnMount tone="refusal"><p>{a.failure}</p></Banner>;
@@ -96,7 +103,7 @@ export function ApplicationReviewPage() {
             { label: 'Enlace', value: <a href={app.externalPresenceUrl} target="_blank" rel="noopener noreferrer">{app.externalPresenceUrl}</a> },
             { label: 'Documento legal', value: `${app.legalIdentity.type} ${app.legalIdentity.number}` },
             { label: 'Enviada', value: fecha(app.submittedAt) },
-            { label: 'Estado', value: app.status },
+            { label: 'Estado', value: APPLICATION_STATUS[app.status] ?? app.status },
           ]} />
           <h2>Documentos</h2>
           <p className={styles.meta}>Los enlaces vencen en 10 minutos; vuelva a abrir la solicitud para generarlos de nuevo. Esta consulta quedó registrada.</p>
@@ -284,7 +291,7 @@ export function CatalogConsolePage() {
           <DataTable caption="Ingestas del feed" rowKey={(x) => x.runId} rows={r.runs} empty={<EmptyState>Aún no hay ingestas.</EmptyState>}
             columns={[
               { key: 'at', header: 'Inicio', cell: (x) => fecha(x.startedAt) },
-              { key: 'status', header: 'Estado', cell: (x) => <StateIndicator state={x.status === 'Completed' ? 'confirmed' : x.status === 'Failed' ? 'error' : 'pending'}>{x.status}</StateIndicator> },
+              { key: 'status', header: 'Estado', cell: (x) => <StateIndicator state={x.status === 'Completed' ? 'confirmed' : x.status === 'Failed' ? 'error' : 'pending'}>{INGEST_STATUS[x.status] ?? x.status}</StateIndicator> },
               { key: 'counts', header: 'Nuevas · actualizadas · iguales', cell: (x) => `${x.created} · ${x.updated} · ${x.unchanged}` },
               { key: 'q', header: 'En cuarentena', numeric: true, cell: (x) => x.quarantined > 0 ? <Button variant="quiet" onClick={() => setQuarantineRun(x.runId)}>{x.quarantined}</Button> : '0' },
             ]} />
@@ -425,7 +432,7 @@ export function AccountsPage() {
       </form>
       {lookup.data && (
         <DataTable caption="Pedidos" rowKey={(o) => o.orderId} rows={lookup.data.orders} empty={<EmptyState>Sin pedidos.</EmptyState>}
-          columns={[{ key: 't', header: 'Publicación', cell: (o) => o.listingTitle }, { key: 's', header: 'Estado', cell: (o) => o.status }, { key: 'v', header: 'Total', numeric: true, cell: (o) => cop(o.totalCop) }, { key: 'id', header: 'Pedido', cell: (o) => <code>{o.orderId}</code> }]} />
+          columns={[{ key: 't', header: 'Publicación', cell: (o) => o.listingTitle }, { key: 's', header: 'Estado', cell: (o) => ORDER_STATUS_ADMIN[o.status] ?? o.status }, { key: 'v', header: 'Total', numeric: true, cell: (o) => cop(o.totalCop) }, { key: 'id', header: 'Pedido', cell: (o) => <code>{o.orderId}</code> }]} />
       )}
     </section>
   );

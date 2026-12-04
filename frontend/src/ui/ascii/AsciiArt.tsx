@@ -1,7 +1,7 @@
 // A card image rendered as ASCII in phosphor purple (THEMES.md §4, "Card art"), computed from the real picture.
 // The browser can only read the pixels of an image served with CORS; when it cannot, `onUnavailable` lets the
 // caller fall back to the real image under a phosphor tint. The text is decoration: the caller gives the name.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 const RAMP = ' .:-=+*#%@';
 
@@ -64,5 +64,6 @@ export function AsciiChart({ values, height = 8 }: { values: readonly number[]; 
       return blocks[Math.round(fill * 8)] ?? ' ';
     }).join(''));
   }
-  return <pre className="ascii-art" aria-hidden="true">{lines.join('\n')}</pre>;
+  // --cols lets the chart's container scale the type so every column fits its width.
+  return <pre className="ascii-art" aria-hidden="true" style={{ '--cols': values.length } as CSSProperties}>{lines.join('\n')}</pre>;
 }

@@ -15,6 +15,8 @@ const ACCOUNTS = {
 const LOOKS = [
   { name: 'CRT', stored: { theme: 'crt', effects: 'off' } },
   { name: 'Classic', stored: { theme: 'classic', mode: 'light', effects: 'off' } },
+  // The default first visit: CRT with every effect on (backgrounds, glitch, fades). Effects-off looks hid layout bugs.
+  { name: 'CRT effects', stored: { theme: 'crt', effects: 'full' } },
 ] as const;
 
 async function signIn(page: Page, who: keyof typeof ACCOUNTS) {
@@ -39,6 +41,10 @@ async function check(page: Page, path: string, errors: string[]) {
   await page.waitForLoadState('networkidle');
   await expect(page.getByText(/No pudimos cargar/), `${path} transport error`).toHaveCount(0);
   await expect(page.getByText('Este componente no pudo mostrarse'), `${path} crash`).toHaveCount(0);
+  // With effects on, entrance fades are mid-way when the page idles; axe would measure their partial opacity.
+  if (await page.evaluate(() => document.documentElement.dataset.effects === 'full')) await page.waitForTimeout(1500);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, `${path} horizontal overflow (px)`).toBeLessThanOrEqual(1);
   const { violations } = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(violations.map((v) => `${path} ${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
   expect(errors, `${path} page errors`).toEqual([]);

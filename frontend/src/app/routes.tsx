@@ -65,6 +65,8 @@ export const routes: RouteObject[] = [
   {
     element: <Shell />,
     errorElement: <RouteError />,
+    // The first page's lazy chunk loads before anything renders; saying so explicitly silences the router's warning.
+    HydrateFallback: () => null,
     children: [
       {
         errorElement: <RouteError />,

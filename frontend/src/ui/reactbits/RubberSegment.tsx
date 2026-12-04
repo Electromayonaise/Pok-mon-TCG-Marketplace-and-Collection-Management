@@ -155,6 +155,9 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
     });
     innerW.set(rect.width - inset * 2);
     jumpTo(committed.current);
+    // TEZG patch: a remount (StrictMode, Suspense) re-measures the same numbers, so no value changes and the
+    // clip, whose first update the unmount cancelled, would stay at inset(0). Notify it explicitly.
+    edgeR.dirty();
   };
 
   const listKey = list.map(item => item.value).join('|');

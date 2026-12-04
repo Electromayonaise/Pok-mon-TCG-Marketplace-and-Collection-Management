@@ -76,7 +76,7 @@ export function FxSegment({ label, options, value, onChange }: { label: string; 
     <div className={styles.segmentWrap} role="group" aria-label={label}>
       <span className={styles.segmentLabel} aria-hidden="true">{label}</span>
       <Suspense fallback={null}>
-        <RubberSegmentRB items={options.map((o) => ({ label: o.label, value: o.value }))} value={value} onChange={(v: string) => onChange(v)}
+        <RubberSegmentRB aria-label={label} items={options.map((o) => ({ label: o.label, value: o.value }))} value={value} onChange={(v: string) => onChange(v)}
           thumbColor="var(--accent)" activeTextColor="var(--ink-on-accent)" textColor="var(--ink-primary)" trackColor="var(--surface-sunken)" />
       </Suspense>
     </div>
@@ -114,7 +114,7 @@ export function FxGlitch({ children }: { children: string }) {
   return (
     <>
       <VisuallyHidden>{children}</VisuallyHidden>
-      <span aria-hidden="true"><Suspense fallback={children}><GlitchTextRB speed={0.7} enableShadows>{children}</GlitchTextRB></Suspense></span>
+      <span aria-hidden="true"><Suspense fallback={children}><GlitchTextRB className={styles.glitchFit ?? ''} speed={0.7} enableShadows>{children}</GlitchTextRB></Suspense></span>
     </>
   );
 }
@@ -125,7 +125,8 @@ export function FxHolo({ image, alt, fallback }: { image: string; alt: string; f
   if (!decorate) return <>{fallback}</>;
   return (
     <div role="img" aria-label={alt} className={styles.holo}>
-      <Suspense fallback={fallback}><HoloCardRB image={image} alt="" width={300} /></Suspense>
+      {/* The vendored card is role="img" itself; this wrapper already names it, so hide the inner one. */}
+      <div aria-hidden="true"><Suspense fallback={fallback}><HoloCardRB image={image} alt="" width={300} /></Suspense></div>
     </div>
   );
 }
@@ -150,11 +151,17 @@ export function FxSeal({ text, label }: { text: string; label: string }) {
   );
 }
 
-/** BellToggle as the mute switch of a conversation (plan component 53): aria-pressed in every look. */
-export function FxBell({ pressed, onToggle, label }: { pressed: boolean; onToggle: (next: boolean) => void; label: string }) {
+/** BellToggle as a conversation's notifications switch (plan component 53): pressed = notifications on, aria-pressed in
+ *  every look. The vendored defaults are English words on a grey pill, so the words and colours always come from here. */
+export function FxBell({ pressed, onToggle, label, offText, onText }: { pressed: boolean; onToggle: (next: boolean) => void; label: string; offText: string; onText: string }) {
   const { decorate } = useEffectsLevel();
   if (!decorate) return <button type="button" className={styles.toggle} aria-pressed={pressed} onClick={() => onToggle(!pressed)}>{label}</button>;
-  return <Suspense fallback={null}><BellToggleRB pressed={pressed} onChange={(on: boolean) => onToggle(on)} label={label} color="var(--accent)" /></Suspense>;
+  return (
+    <Suspense fallback={null}>
+      <BellToggleRB pressed={pressed} onChange={(on: boolean) => onToggle(on)} label={label} offLabel={offText} onLabel={onText}
+        color="var(--ink-primary)" background="var(--surface-raised)" onColor="var(--surface-base)" onBackground="var(--accent)" badge={false} />
+    </Suspense>
+  );
 }
 
 /** SpringCheck for card checklists (plan component 39): role="checkbox" in every look. */

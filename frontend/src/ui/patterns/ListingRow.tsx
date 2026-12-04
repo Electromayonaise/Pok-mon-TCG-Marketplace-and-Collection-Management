@@ -11,7 +11,7 @@ import styles from './listing.module.css';
 
 export type SearchRow = OutputOf<'discovery.search'>['results'][number];
 
-export function ListingRow({ row, entries }: { row: SearchRow; entries: Map<string, CatalogEntry> }) {
+export function ListingRow({ row, entries, explain = true }: { row: SearchRow; entries: Map<string, CatalogEntry>; explain?: boolean }) {
   const cards = row.catalogEntryIds.map((id) => entries.get(id)).filter((e): e is CatalogEntry => Boolean(e));
   const first = cards[0];
   const title = cards.length > 1 ? `Lote de ${cards.length} cartas` : first?.name ?? 'Publicación';
@@ -32,19 +32,25 @@ export function ListingRow({ row, entries }: { row: SearchRow; entries: Map<stri
             {row.purchasable ? 'Se puede comprar en TEZG' : row.sellerKind === 'business' ? 'Aún no se puede comprar' : 'Se acuerda con el vendedor'}
           </StateIndicator>
         </p>
-        <p className={styles.meta}>{row.explanation.humanMessage}</p>
+        {explain && <p className={styles.meta}>{row.explanation.humanMessage}</p>}
       </div>
       <div className={styles.price}><Price value={row.priceCop} /></div>
     </li>
   );
 }
 
-/** A list of search rows, resolving every card on the page in parallel. */
+/** A list of search rows, resolving every card on the page in parallel. When every row carries the same explanation
+ *  (the usual case: one ranking rule for the whole page), it is said once above the list instead of on every card. */
 export function ListingList({ rows, label }: { rows: readonly SearchRow[]; label: string }) {
   const entries = useCardEntries(rows.flatMap((r) => r.catalogEntryIds));
+  const first = rows[0]?.explanation.humanMessage;
+  const shared = rows.length > 1 && rows.every((r) => r.explanation.humanMessage === first) ? first : null;
   return (
-    <ul className={styles.list} aria-label={label}>
-      {rows.map((row) => <ListingRow key={row.listingId} row={row} entries={entries} />)}
-    </ul>
+    <>
+      {shared && <p className={styles.sharedExplanation}>{shared}</p>}
+      <ul className={styles.list} aria-label={label}>
+        {rows.map((row) => <ListingRow key={row.listingId} row={row} entries={entries} explain={!shared} />)}
+      </ul>
+    </>
   );
 }

@@ -23,6 +23,15 @@ import styles from '../../ui/patterns/page.module.css';
 
 const ACCOUNT_TYPE = { savings: 'Ahorros', checking: 'Corriente' } as const;
 
+// The backend words an order's status for whoever reads it ("El comprador confirmó…"). This page is only ever read by
+// the buyer, so the status decisions that name the buyer are said to them, in tú. Other codes pass through unchanged.
+const TO_BUYER: Record<string, string> = {
+  OrderPaid: 'Confirmaste el pago; falta que la tienda confirme que lo recibió.',
+  OrderPaymentConfirmed: 'La tienda confirmó que recibió el pago; falta que confirmes que recibiste el producto.',
+  OrderCompleted: 'Confirmaste que recibiste el producto; el pedido está cerrado.',
+  OrderCancelled: 'Cancelaste el pedido antes de pagarlo.',
+};
+
 export default function OrderPage() {
   const { orderId = '' } = useParams();
   const { announce } = useAnnouncer();
@@ -58,7 +67,7 @@ export default function OrderPage() {
             <p>{o.listingTitle}{o.qty > 1 ? ` ×${o.qty}` : ''} · <Price value={o.totalCop} /></p>
             {o.businessId && <p className={styles.meta}>Vendido por <Link to={`/perfil/${o.businessId}`}>{shopName}</Link></p>}
             <OrderStatusRow order={o} />
-            <ExplainabilityBanner decision={o.decision} />
+            <ExplainabilityBanner decision={{ ...o.decision, humanMessage: TO_BUYER[o.decision.reasonCode] ?? o.decision.humanMessage }} />
             {banners}
 
             {o.status === 'AwaitingPayment' && (

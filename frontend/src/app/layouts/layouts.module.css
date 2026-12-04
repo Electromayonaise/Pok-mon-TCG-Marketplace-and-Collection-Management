@@ -81,13 +81,23 @@
     font-weight: 600;
   }
 
-  .rail .active { box-shadow: inset 3px 0 0 var(--contrast); }
 
   .headerEnd {
     margin-left: auto;
     display: flex;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  /* On a phone the logo and the tools share the first row and the tabs take the full width below it, so the
+     header is three rows at most instead of four (it is sticky, so every row is lost reading space). */
+  @media (max-width: 767px) {
+    .header { gap: 0 var(--space-2); }
+    .headerEnd { order: 1; }
+    .nav { order: 2; flex-basis: 100%; }
+    .nav a, .headerLink { padding: 0 var(--space-2); }
+    .headerEnd { gap: 0; }
+    :root[data-theme='crt'] .brand { font-size: 1.5rem; }
   }
 
   /* The header's camera: an icon-only link with the full target size and its name in aria-label. */
@@ -204,11 +214,14 @@
     gap: var(--space-6);
   }
 
-  .rail ul { flex-direction: column; }
+  /* Below the side-by-side breakpoint the rail wraps as a row (mark under the active area): a nine-link column
+     pushed the admin content below the first screen on a phone. */
 
   .sectionContent { min-width: 0; }
 
   @media (min-width: 1024px) {
     .sectionBody { grid-template-columns: 14rem 1fr; }
+    .rail ul { flex-direction: column; }
+    .rail .active { box-shadow: inset 3px 0 0 var(--contrast); }
   }
 }

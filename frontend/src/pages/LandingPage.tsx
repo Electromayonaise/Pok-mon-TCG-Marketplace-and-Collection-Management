@@ -34,8 +34,8 @@ const FAQ = [
 const TRUST_DECISION = {
   outcome: 'rejected' as const,
   reasonCode: 'InsufficientQuantity',
-  humanMessage: 'Solo quedan 1 unidades y pediste 2. Ajusta la cantidad.',
-  citations: [{ rule: 'FR-ORD-1', inputs: { requestedQty: 2, available: 1 } }],
+  humanMessage: 'Solo quedan 2 unidades y pediste 3. Ajusta la cantidad.',
+  citations: [{ rule: 'FR-ORD-1', inputs: { requestedQty: 3, available: 2 } }],
   occurredAt: new Date().toISOString(),
 };
 
