@@ -1,0 +1,17 @@
+{
+  "name": "tezg-frontend-tools",
+  "private": true,
+  "description": "Build-time tools that need TypeScript's JavaScript API, which TypeScript 7 does not have: ESLint (parsing only) and openapi-typescript (the contract types). They run on their own TypeScript 5.9 here and never type-check or build the app.",
+  "type": "module",
+  "dependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "js-yaml": "4.3.2",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.73.0"
+  }
+}

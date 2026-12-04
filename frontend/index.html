@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es-CO" data-theme="crt" data-mode="dark" data-effects="full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta name="color-scheme" content="light dark" />
+    <title>TEZG</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      // Sets the look before first paint, so the wrong one never flashes (THEMES.md §1). Kept in step
+      // with src/theme/preferences.ts, whose tests pin the same rules: ?theme= wins, then the stored
+      // choice, then CRT/VHS for a first visit. Classic follows the device until the person picks.
+      (function () {
+        var root = document.documentElement;
+        var stored = {};
+        try { stored = JSON.parse(localStorage.getItem('tezg.look') || '{}') || {}; } catch (e) {}
+        var fromUrl = new URLSearchParams(location.search).get('theme');
+        var theme = fromUrl === 'classic' || fromUrl === 'crt' ? fromUrl : stored.theme === 'classic' || stored.theme === 'crt' ? stored.theme : 'crt';
+        var dark = matchMedia('(prefers-color-scheme: dark)').matches;
+        var mode = theme === 'crt' ? 'dark' : stored.mode === 'light' || stored.mode === 'dark' ? stored.mode : dark ? 'dark' : 'light';
+        var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var effects = stored.effects === 'full' || stored.effects === 'reduced' || stored.effects === 'off' ? stored.effects : reduce ? 'reduced' : 'full';
+        root.dataset.theme = theme;
+        root.dataset.mode = mode;
+        root.dataset.effects = effects;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>TEZG necesita JavaScript para funcionar.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

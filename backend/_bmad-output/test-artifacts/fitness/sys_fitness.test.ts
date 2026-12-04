@@ -110,7 +110,7 @@ describe('SYS-8.R2 — ingress inputs (AD-SYS-8 rules 1–2, AD-16, NFR-IDN-3)',
         }
       }
     }
-    expect(procedures).toBe(115); // 109 tRPC procedures (catalog.fx.breaker: Story 4.6) + 4 job endpoints (jobs/outbox-sweep: decision log Impl-2 #11) + 2 health probes
+    expect(procedures).toBe(120); // 114 tRPC procedures (catalog.fx.breaker: Story 4.6; access.me and verification.createDocumentUpload: decision log Impl-2 #44, #48; the three scan-to-list procedures: #49) + 4 job endpoints (jobs/outbox-sweep: decision log Impl-2 #11) + 2 health probes
     expect(problems).toEqual([]);
   });
 });

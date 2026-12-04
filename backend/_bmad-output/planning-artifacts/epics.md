@@ -27,7 +27,7 @@ Each module epic holds 3–6 stories. One is a dedicated **MEC** story, which ow
 
 Event subscribers never depend on their publisher's story. Payloads are shared-kernel types (AD-9), and each subscriber's tests deliver the event directly. The one subscriber whose publisher comes later, `listings`' commission projection (Story 5.5 ← Epic 8), is fail-closed until events arrive (AD-INV-3 rule 3).
 
-**Totals:** 13 epics and 72 stories. They bind 144 registry operations and 430 test ids, each to exactly one story, and trace 96/96 PRD FRs.
+**Totals:** 13 epics and 72 stories. They bind 149 registry operations and 430 test ids, each to exactly one story, and trace 96/96 PRD FRs.
 
 ### Story format
 
@@ -522,12 +522,12 @@ Give every account exactly one seller track and derive its capabilities from fac
 
 - **Kind:** Supporting
 - **Description:** As an admin, I want to trace why an account holds each capability, audited, so that support can explain access without reading legal data.
-- **Contracts:** `IDN-3` traceCapabilities, `S-FR-IDN-6.kinds` getSellerKinds, `S-FR-IDN-6.target` getReviewTarget, `P-IDN.contact` getContactCard, `P-IDN.names` getDisplayNames
+- **Contracts:** `IDN-3` traceCapabilities, `IDN-3.me` getMe, `S-FR-IDN-6.kinds` getSellerKinds, `S-FR-IDN-6.target` getReviewTarget, `P-IDN.contact` getContactCard, `P-IDN.names` getDisplayNames
 - **Depends on:** Story 2.3
 - **Traceability:** FR-IDN-1, FR-IDN-5, FR-IDN-6 · NFR-IDN-1, NFR-SYS-8 · UI 1.3
 - **Binding invariants:** AD-13 — `legalIdentity` under Ley 1581 (Split table; one repository reader); AD-IDN-1 — Capabilities from one pure function (`deriveCapabilities`; trace = projection); also cited by its clauses: AD-SYS-8, AD-VER-2
-- **Files:** `src/modules/identity/application/idn.v2.ts` (`IdnServiceV2.traceCapabilities`, `IdnServiceV2.getSellerKinds`, `IdnServiceV2.getReviewTarget`, `IdnServiceV2.getContactCard`, `IdnServiceV2.getDisplayNames`), `src/modules/identity/ports/idn.v2.ts` (`IdnRepository`), `src/modules/identity/domain/idn.ts`, `src/modules/identity/infra/pg.ts`
-- **Schema/DTO:** tables `"BusinessApplicationLegalIdentity"`, `"CapabilityAuditRead"`, `"User"`; DTOs `TraceCapabilitiesRequest` → `TraceCapabilitiesResponse`, `GetSellerKindsRequest` → `GetSellerKindsResponse`, `GetReviewTargetRequest` → `GetReviewTargetResponse`, `GetContactCardRequest` → `GetContactCardResponse`, `GetDisplayNamesRequest` → `GetDisplayNamesResponse`
+- **Files:** `src/modules/identity/application/idn.v2.ts` (`IdnServiceV2.traceCapabilities`, `IdnServiceV2.getMe`, `IdnServiceV2.getSellerKinds`, `IdnServiceV2.getReviewTarget`, `IdnServiceV2.getContactCard`, `IdnServiceV2.getDisplayNames`), `src/modules/identity/ports/idn.v2.ts` (`IdnRepository`), `src/modules/identity/domain/idn.ts`, `src/modules/identity/infra/pg.ts`
+- **Schema/DTO:** tables `"BusinessApplicationLegalIdentity"`, `"CapabilityAuditRead"`, `"User"`; DTOs `TraceCapabilitiesRequest` → `TraceCapabilitiesResponse`, `GetMeRequest` → `GetMeResponse`, `GetSellerKindsRequest` → `GetSellerKindsResponse`, `GetReviewTargetRequest` → `GetReviewTargetResponse`, `GetContactCardRequest` → `GetContactCardResponse`, `GetDisplayNamesRequest` → `GetDisplayNamesResponse`
 - **ATDD path:** `_bmad-output/test-artifacts/atdd/idn_contracts.test.ts` › `[IDN-3.Q1]`, `[IDN-3.Q2]`, `[IDN-3.P2]`, `[IDN-3.I1]`, `[IDN-3.I3]`, `[S-FR-IDN-6.h]`, `[S-FR-IDN-6.f]`, `[P-IDN.contact.h]`, `[P-IDN.names.h]`; `_bmad-output/test-artifacts/nfr/idn1_latency.test.ts` › `[NFR-IDN-1.sellerKinds]`
 - **Gherkin:**
   - **Scenario (happy) — Given:** Andrés is an Approved business. **When:** an admin traces his capabilities. **Then:** six capabilities in fixed order, each citing its source facts and equal to `getCapabilities`; one `CapabilityAuditRead` and one admin audit row.
@@ -558,12 +558,12 @@ Let a business apply once with its legal identity, and let admins decide each ap
 
 - **Kind:** Core
 - **Description:** As Andrés, I want to apply as a business with my NIT and documents once, so that an admin can verify me.
-- **Contracts:** `VER-2` submitApplication
+- **Contracts:** `VER-2` submitApplication, `VER-2.upload` createDocumentUpload
 - **Depends on:** Story 2.2, Story 1.2
 - **Traceability:** FR-IDN-4, FR-VER-1, FR-VER-6 · UI 1.1 (dev), 5.1
 - **Binding invariants:** AD-VER-3 — One pending application; reapplication from the snapshot (Partial unique `(businessId) WHERE Pending`); also cited by its clauses: AD-13, AD-SYS-8, AD-VER-1, AD-VER-2
-- **Files:** `src/modules/identity/application/ver.v2.ts` (`VerServiceV2.submitApplication`), `src/modules/identity/ports/ver.v2.ts` (`VerRepository`), `src/modules/identity/domain/ver.ts`, `src/modules/identity/infra/pg.ts`
-- **Schema/DTO:** tables `"BusinessApplication"`, `"BusinessApplicationLegalIdentity"`, `"BusinessProfile"`, `"RejectionReason"`; DTOs `SubmitApplicationRequest` → `SubmitApplicationResponse`
+- **Files:** `src/modules/identity/application/ver.v2.ts` (`VerServiceV2.submitApplication`, `VerServiceV2.createDocumentUpload`), `src/modules/identity/ports/ver.v2.ts` (`VerRepository`), `src/modules/identity/domain/ver.ts`, `src/modules/identity/infra/pg.ts`
+- **Schema/DTO:** tables `"BusinessApplication"`, `"BusinessApplicationLegalIdentity"`, `"BusinessProfile"`, `"RejectionReason"`; DTOs `SubmitApplicationRequest` → `SubmitApplicationResponse`, `CreateDocumentUploadRequest` → `CreateDocumentUploadResponse`
 - **ATDD path:** `_bmad-output/test-artifacts/atdd/ver_contracts.test.ts` › `[VER-2.Q1]`, `[VER-2.I1]`, `[VER-2.P5]`, `[VER-2.I2]`
 - **Gherkin:**
   - **Scenario (happy) — Given:** a fresh account and a PDF in quarantine. **When:** Andrés submits his business name, NIT, documents, payment instructions and consent. **Then:** one Pending application with its legal identity and profile; the audit row omits the NIT; no event.
@@ -742,12 +742,12 @@ Let sellers list from one stock pool per (seller, item, condition). Reserve that
 
 - **Kind:** Core
 - **Description:** As Valentina, I want to list 3 copies of a card and have a second listing of the same copy share the stock, so that I never oversell.
-- **Contracts:** `INV-2` createListing
+- **Contracts:** `INV-2` createListing, `INV-2.scanUpload` createScanUpload, `INV-2.scan` recognizeScan, `INV-2.batch` createListingBatch
 - **Depends on:** Story 2.3, Story 4.5
 - **Traceability:** FR-INV-1, FR-INV-4, FR-INV-7 · NFR-INV-4 · UI 4.1
-- **Binding invariants:** AD-3 — Commission balance is the single source of purchasability (Fail-closed `SellerCommissionState` read `FOR SHARE` at listing insert; projection seq gate); AD-INV-1 — One unit per (seller, item, condition) (`UNIQUE (sellerId, catalogEntryId, condition)`); also cited by its clauses: AD-4, AD-6, AD-INV-3
-- **Files:** `src/modules/listings/application/inv.v2.ts` (`InvServiceV2.createListing`), `src/modules/listings/ports/inv.v2.ts` (`InvRepository`), `src/modules/listings/domain/inv.ts`, `src/modules/listings/infra/pg.ts`
-- **Schema/DTO:** tables `"InventoryUnit"`, `"Listing"`, `"SellerCommissionState"`; DTOs `CreateListingRequest` → `CreateListingResponse`
+- **Binding invariants:** AD-3 — Commission balance is the single source of purchasability (Fail-closed `SellerCommissionState` read `FOR SHARE` at listing insert; projection seq gate); AD-INV-1 — One unit per (seller, item, condition) (`UNIQUE (sellerId, catalogEntryId, condition)`); also cited by its clauses: AD-4, AD-6, AD-INV-3, AD-SYS-8
+- **Files:** `src/modules/listings/application/inv.v2.ts` (`InvServiceV2.createListing`, `InvServiceV2.createScanUpload`, `InvServiceV2.recognizeScan`, `InvServiceV2.createListingBatch`), `src/modules/listings/ports/inv.v2.ts` (`InvRepository`), `src/modules/listings/domain/inv.ts`, `src/modules/listings/infra/pg.ts`
+- **Schema/DTO:** tables `"InventoryUnit"`, `"Listing"`, `"SellerCommissionState"`; DTOs `CreateListingRequest` → `CreateListingResponse`, `CreateScanUploadRequest` → `CreateScanUploadResponse`, `RecognizeScanRequest` → `RecognizeScanResponse`, `CreateListingBatchRequest` → `CreateListingBatchResponse`
 - **ATDD path:** `_bmad-output/test-artifacts/atdd/inv_contracts.test.ts` › `[INV-2.Q1]`, `[INV-2.I1]`, `[INV-2.Q2]`, `[INV-2.I2]`, `[INV-2.R1]`; `_bmad-output/test-artifacts/nfr/inv4_latency.test.ts` › `[NFR-INV-4.create]`
 - **Gherkin:**
   - **Scenario (happy) — Given:** Valentina is an individual seller with no unit for the card. **When:** she lists 3 copies, then lists the same copy again. **Then:** a unit of 3 and an Active listing; the second listing links the unit unchanged and explains the ignored quantity.
@@ -777,7 +777,7 @@ Let sellers list from one stock pool per (seller, item, condition). Reserve that
 - **Contracts:** — (no registry operation of its own) · **Also proves:** `INV-2` (operation owned by Story 5.1)
 - **Depends on:** Story 5.1
 - **Traceability:** FR-INV-1, FR-INV-4, FR-INV-7 · NFR-INV-4
-- **Binding invariants:** AD-4 — Trading is a one-way flow off `listings` (`CHECK (sellerKindAtCreation='individual' OR NOT openToTrade)`; `getTradeability` / `reserveForTrade` ports); also cited by its clauses: AD-3, AD-6, AD-INV-1, AD-INV-3
+- **Binding invariants:** AD-4 — Trading is a one-way flow off `listings` (`CHECK (sellerKindAtCreation='individual' OR NOT openToTrade)`; `getTradeability` / `reserveForTrade` ports); also cited by its clauses: AD-3, AD-6, AD-INV-1, AD-INV-3, AD-SYS-8
 - **Files:** —
 - **Schema/DTO:** tables `"InventoryUnit"`, `"Listing"`, `"SellerCommissionState"`
 - **ATDD path:** `_bmad-output/test-artifacts/atdd/inv_contracts.test.ts` › `[INV-2.P1]`, `[INV-2.P2]`, `[INV-2.I4]`, `[INV-2.P3]`, `[INV-2.P4]`, `[INV-2.P5]`

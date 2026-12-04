@@ -1,6 +1,6 @@
 # TEZG frontend implementation plan
 
-Status: plan agreed 2026-11-14. The repository split is done; no frontend code exists yet.
+Status: plan agreed 2026-11-14. Phases 0–9 are built on branch `frontend`, with all four backend enablers; Phase 10 is mostly done. Section 12 gives the state of each phase, and `frontend/README.md` → "What is not done" lists what is open.
 
 This plan covers four things:
 
@@ -93,10 +93,10 @@ Each follows the backend's own process: a decision-log entry, the contract chang
 
 | ID | Change | Needed by | Without it |
 |---|---|---|---|
-| BE-1 | `access.me`, an `authed` query over the existing `getCapabilities` port: display name, `emailVerified`, `isAdmin`, seller kind, capabilities and verification status | Phase 1, navigation and route guards | Role is inferred by probing (`verification.myStatus`, `commission.myAccount`, one admin query), which is slow and cannot detect an individual seller profile |
-| BE-2 | Development adapters behind an environment switch, refused in production: local object storage with a pass-through scanner, a console mail sender, the fixture catalog feed and a fixture TRM source. The tests already have all four. Add the missing upload ticket for business documents | Phases 5, 7, 8 | Those screens ship but can only be exercised against mocks |
-| BE-3 | `npm run seed:demo`: a catalog with image URLs and prices, both seller kinds, listings, orders and trades in every state, conversations, reviews, a business with a commission account and an admin | Phase 3 onward | Development and demos run on 3 accounts and no images |
-| BE-4 | Document the deployment topology (no code): the frontend origin proxies `/api/*` to the backend and `BETTER_AUTH_URL` is set to that public origin, exactly as `npm run demo` already does for port 4000 | Phase 1 | "Invalid origin" on sign-in |
+| BE-1 | `access.me`, an `authed` query over the existing `getCapabilities` port: display name, `emailVerified`, `isAdmin`, seller kind, capabilities and verification status **Built**: registered as IDN-3.me (decision log Impl-2 #44) | Phase 1, navigation and route guards | Role is inferred by probing (`verification.myStatus`, `commission.myAccount`, one admin query), which is slow and cannot detect an individual seller profile |
+| BE-2 | Development adapters behind an environment switch, refused in production: local object storage with a pass-through scanner, a console mail sender, the fixture catalog feed and a fixture TRM source. The tests already have all four. Add the missing upload ticket for business documents **Built**: `app/_server/dev-adapters.ts` behind `TEZG_DEV_ADAPTERS=1`, and `verification.createDocumentUpload` as VER-2.upload (decision log Impl-2 #48) | Phases 5, 7, 8 | Those screens ship but can only be exercised against mocks |
+| BE-3 | `npm run seed:demo`: a catalog with image URLs and prices, both seller kinds, listings, orders and trades in every state, conversations, reviews, a business with a commission account and an admin. **Built** (`backend/test-support/demo/`): 9 accounts and 18 catalog entries with 11 feed runs of history, written through the real procedures | Phase 3 onward | Development and demos run on 3 accounts and no images |
+| BE-4 | Document the deployment topology (no code): the frontend origin proxies `/api/*` to the backend and `BETTER_AUTH_URL` is set to that public origin, exactly as `npm run demo` already does for port 4000 **Done**: `frontend/README.md` → "Deployment topology" | Phase 1 | "Invalid origin" on sign-in |
 
 BE-4 means no CORS and first-party cookies. A cross-origin deployment is possible later but needs code: `trustedOrigins`, CORS headers and `SameSite=None; Secure` cookies.
 
@@ -481,17 +481,17 @@ Each phase ends in a mergeable state with its gate green. Sizes are relative.
 
 | Phase | Scope | Exit | Size |
 |---|---|---|---|
-| 0 Split | **Done on `frontend-plan`.** The backend moved into `backend/`; CI and BMAD paths fixed; the root and frontend READMEs written. Still open: the root `docker-compose.yml`, which waits for a frontend to start | From `backend/`: `npm run test:ci` green, `npx playwright test` 6 passed, CI green on the pull request | S |
-| 1 Foundation | Scaffold, gates, contract sync and typed client, error model, session and guards, layouts, formatters, MSW, the dev proxy, the root compose file. BE-1 and BE-4 | Sign in as Julián through the proxy and reach an empty authenticated shell | M |
-| 2 Design system | Tokens for the three looks, `theme.config.ts`, primitives, patterns, the ASCII and VHS kit, the 57 React Bits components with adapters, `/lab` | Every registry entry renders in the three looks and passes axe; the token gates are green | L |
-| 3 Public | Landing, catalog, card detail, nearby, listing, seller profile, auth pages, status. BE-3 | A visitor goes from the landing to a card and to sign-in, in every look | L |
-| 4 Collector | Collections, binder with reorder, add entry, wishlist, value, history, prompts | UJ-5 passes | L |
-| 5 Buyer | Purchase, orders, comprobante, reviews, contact, inbox. BE-2 | UJ-1 passes on the buyer side | L |
-| 6 Trading | Offer, timeline, my trades, handoff | UJ-2 passes | M |
-| 7 Seller and shop | Seller profile step, listings, application, payment instructions, order desk, balance, ledger | UJ-3 passes on the business side | L |
-| 8 Admin | All nine admin areas | UJ-4 passes | L |
-| 9 Developer | API explorer, the eight consoles, job runner | Every procedure callable from `/dev/api`; coverage gate at 109 of 109 plus 4 jobs | M |
-| 10 Hardening | E2E and visual runs per look, performance budgets, the READMEs, removal of the old demo pages, a rehearsal of `git subtree split` for both folders | Both folders build and pass their gates from a split checkout | M |
+| 0 Split | **Done on `frontend-plan`.** The backend moved into `backend/`; CI and BMAD paths fixed; the root and frontend READMEs written. The root `docker-compose.yml` arrived with Phase 1 | From `backend/`: `npm run test:ci` green, `npx playwright test` 6 passed, CI green on the pull request | S |
+| 1 Foundation | Scaffold, gates, contract sync and typed client, error model, session and guards, layouts, formatters, MSW, the dev proxy, the root compose file. BE-1 and BE-4. **Built**: the exit journey passes against the real backend in Classic light and CRT/VHS, with axe clean, and BE-4 is documented in `frontend/README.md`. BE-1 (`access.me`) landed afterwards (Impl-2 #44), so the guards read the real role | Sign in as Julián through the proxy and reach an empty authenticated shell | M |
+| 2 Design system | Tokens for the three looks, `theme.config.ts`, primitives, patterns, the ASCII and VHS kit, the 57 React Bits components with adapters, `/lab`. **Built**: tokens, fonts, the VHS layer, primitives, patterns, the 57 React Bits components vendored with `ui/fx` adapters, the registry and its gate, `/lab`. Open: the token contrast gate and per-look visual tests | Every registry entry renders in the three looks and passes axe; the token gates are green | L |
+| 3 Public | Landing, catalog, card detail, nearby, listing, seller profile, auth pages, status. BE-3. **Built**; the backend gained set names on catalog entries (Impl-2 #45) | A visitor goes from the landing to a card and to sign-in, in every look | L |
+| 4 Collector | Collections, binder with reorder, add entry, wishlist, value, history, prompts. **Built**; UJ-5 passes | UJ-5 passes | L |
+| 5 Buyer | Purchase, orders, comprobante, reviews, contact, inbox. BE-2. **Built**; UJ-1 passes; the order view gained the shop and its payment details (Impl-2 #46) | UJ-1 passes on the buyer side | L |
+| 6 Trading | Offer, timeline, my trades, handoff. **Built**; UJ-2 passes | UJ-2 passes | M |
+| 7 Seller and shop | Seller profile step, listings, application, payment instructions, order desk, balance, ledger. **Built**; UJ-3 passes; listing reads gained their version (Impl-2 #47) | UJ-3 passes on the business side | L |
+| 8 Admin | All nine admin areas. **Built**; UJ-4 passes | UJ-4 passes | L |
+| 9 Developer | API explorer, the eight consoles, job runner. **Built**; the coverage gate reads 114 of 114 procedures and 4 of 4 jobs (BE-1, BE-2 and scan to list, Impl-2 #49, added five) | Every procedure callable from `/dev/api`; coverage gate at 109 of 109 plus 4 jobs | M |
+| 10 Hardening | E2E and visual runs per look, performance budgets, the READMEs, removal of the old demo pages, a rehearsal of `git subtree split` for both folders. **Mostly built**: E2E in two looks with axe on every screen, the bundle budget, the READMEs, the CI E2E job. Open: removing the backend demo pages (their evidence checksums), the subtree split rehearsal, visual tests | Both folders build and pass their gates from a split checkout | M |
 
 The enablers BE-1 to BE-4 are a parallel backend track; each is listed in the phase that first needs it.
 

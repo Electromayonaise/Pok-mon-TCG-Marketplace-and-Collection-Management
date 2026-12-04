@@ -61,6 +61,8 @@ export interface OrderRow extends OrderFacts {
   reservationRef: ReservationRefDTO;
   comprobanteUploadedAt: Date | null;
   createdAt: Date;
+  /** The bank details the buyer pays to, frozen at purchase (decision log Impl-2 #46). */
+  paymentInstructionsSnapshot?: OrderPaymentInstructionsDTO;
 }
 
 /** ORD-1 Q2.5: the row a purchase inserts. */

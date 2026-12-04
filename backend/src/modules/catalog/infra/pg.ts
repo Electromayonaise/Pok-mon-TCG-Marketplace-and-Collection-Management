@@ -58,7 +58,9 @@ const FX_COLUMNS = `"copPerUsdCentavos"::text AS "copPerUsdCentavos", "validFrom
 type FxRow = { copPerUsdCentavos: string; validFrom: string; validTo: string };
 const fxRate = (r: FxRow | undefined): FxRateRow | null => (r ? { ...r, copPerUsdCentavos: Number(r.copPerUsdCentavos) } : null);
 
-const ENTRY_COLUMNS = `id AS "catalogEntryId", "setId", kind, name, number, pokemon, colour, style, artist, "imageUrl"`;
+// The set's code and name ride along on every entry (decision log Impl-2 #45); correlated, so the column list works over
+// "CatalogEntry" and over any CTE that keeps its "setId".
+const ENTRY_COLUMNS = `id AS "catalogEntryId", "setId", (SELECT cs.code FROM "CatalogSet" cs WHERE cs.id = "setId") AS "setCode", (SELECT cs.name FROM "CatalogSet" cs WHERE cs.id = "setId") AS "setName", kind, name, number, pokemon, colour, style, artist, "imageUrl"`;
 const BROWSE_ORDER = `"setId", "numberSort", id`;
 
 /**

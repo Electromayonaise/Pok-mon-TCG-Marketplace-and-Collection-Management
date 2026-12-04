@@ -69,6 +69,12 @@ export interface OrderViewDTO {
   buyerPaidConfirmedAt: IsoInstant | null;
   sellerReceivedConfirmedAt: IsoInstant | null;
   buyerItemReceivedConfirmedAt: IsoInstant | null;
+  /** The shop, so a client can name it and link its profile (decision log Impl-2 #46). */
+  businessId?: CuidId;
+  /** For the buyer: the bank details frozen at purchase, to pay after a reload. Null for the business, which knows its own. */
+  paymentInstructions?: OrderPaymentInstructionsDTO | null;
+  /** When the current comprobante was uploaded, or null; the key itself never leaves the service (AD-17). */
+  comprobanteUploadedAt?: IsoInstant | null;
   decision: ExplanationDTO;
 }
 export interface GetOrderRequest { orderId: CuidId; actorId: CuidId }

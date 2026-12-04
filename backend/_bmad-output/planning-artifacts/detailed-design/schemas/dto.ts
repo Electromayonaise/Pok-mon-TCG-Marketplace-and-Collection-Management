@@ -28,6 +28,8 @@ export type { GetReviewTargetRequest, GetReviewTargetResponse } from '../../../.
 export type { RequireCanBuyRequest, RequireCanBuyResponse } from '../../../../src/modules/identity/index.js';
 // S-FR-IDN-7.throttle checkAuthThrottle
 export type { CheckAuthThrottleRequest, CheckAuthThrottleResponse } from '../../../../src/modules/identity/index.js';
+// IDN-3.me getMe
+export type { GetMeRequest, GetMeResponse } from '../../../../src/modules/identity/index.js';
 // P-IDN.capabilities getCapabilities
 export type { GetCapabilitiesRequest, GetCapabilitiesResponse } from '../../../../src/modules/identity/index.js';
 // P-IDN.verification getSellerVerification
@@ -42,6 +44,8 @@ export type { GetDisplayNamesRequest, GetDisplayNamesResponse } from '../../../.
 export type { DecideApplicationRequest, DecideApplicationResponse } from '../../../../src/modules/identity/index.js';
 // VER-2 submitApplication
 export type { SubmitApplicationRequest, SubmitApplicationResponse } from '../../../../src/modules/identity/index.js';
+// VER-2.upload createDocumentUpload
+export type { CreateDocumentUploadRequest, CreateDocumentUploadResponse } from '../../../../src/modules/identity/index.js';
 // VER-3 getApplicationForReview
 export type { GetApplicationForReviewRequest, GetApplicationForReviewResponse } from '../../../../src/modules/identity/index.js';
 // S-FR-VER-2 listReviewQueue
@@ -114,6 +118,12 @@ export type { AssertSearchAreaRequest } from '../../../../src/modules/listings/i
 export type { ReserveForPurchaseRequest, ReserveForPurchaseResponse } from '../../../../src/modules/listings/index.js';
 // INV-2 createListing
 export type { CreateListingRequest, CreateListingResponse } from '../../../../src/modules/listings/index.js';
+// INV-2.scanUpload createScanUpload
+export type { CreateScanUploadRequest, CreateScanUploadResponse } from '../../../../src/modules/listings/index.js';
+// INV-2.scan recognizeScan
+export type { RecognizeScanRequest, RecognizeScanResponse } from '../../../../src/modules/listings/index.js';
+// INV-2.batch createListingBatch
+export type { CreateListingBatchRequest, CreateListingBatchResponse } from '../../../../src/modules/listings/index.js';
 // INV-3 applyCommissionProjection
 export type { ApplyCommissionProjectionRequest, ApplyCommissionProjectionResponse } from '../../../../src/modules/listings/index.js';
 // S-FR-INV-2 createBundle

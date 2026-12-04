@@ -74,6 +74,60 @@ export interface CreateBundleRequest {
   /** @maxLength 1000 */
   description: string;
 }
+// INV-2.scanUpload, INV-2.scan, INV-2.batch — scan to list (decision log Impl-2 #49): photograph up to a 4 × 4 page
+// of cards, let a recognizer name them (none is deployed yet), and publish them all in one batch.
+export interface CreateScanUploadRequest { sellerId: CuidId }
+export interface CreateScanUploadResponse { uploadKey: string; signedUrl: string; token: string }
+export interface RecognizeScanRequest {
+  sellerId: CuidId;
+  uploadKey: string;
+  /** @minimum 1 @maximum 4 */
+  rows: number;
+  /** @minimum 1 @maximum 4 */
+  cols: number;
+}
+export interface ScanCandidateDTO { catalogEntryId: CuidId; confidence: number }
+export interface ScanSlotDTO { row: number; col: number; candidates: ScanCandidateDTO[] }
+export interface RecognizeScanResponse {
+  scanId: CuidId;
+  rows: number;
+  cols: number;
+  recognition: 'unavailable' | 'done';
+  model: string | null;
+  slots: ScanSlotDTO[];
+  decision: ExplanationDTO;
+}
+export interface ListingBatchItem {
+  itemRef: CuidId;
+  condition: Condition;
+  /** @minimum 1000 @maximum 100000000 */
+  priceCop: Cop;
+  /** @minimum 1 @maximum 999 */
+  quantity: number;
+  location: { lat: number; lng: number } | null;
+  /** @maxLength 1000 */
+  description: string;
+  openToTrade: boolean;
+}
+export interface CreateListingBatchRequest {
+  sellerId: CuidId;
+  /** @minItems 1 @maxItems 16 */
+  items: ListingBatchItem[];
+}
+export interface ListingBatchResult {
+  index: number;
+  ok: boolean;
+  listingId: CuidId | null;
+  state: ListingState | null;
+  availability: number | null;
+  code: string | null;
+  decision: ExplanationDTO | null;
+}
+export interface CreateListingBatchResponse {
+  results: ListingBatchResult[];
+  created: number;
+  decision: ExplanationDTO;
+}
 export interface CreateBundleResponse { listingId: CuidId; state: ListingState; availability: number; decision: ExplanationDTO }
 
 // S-FR-INV-4 / S-FR-INV-10 listing detail and owner view
@@ -86,6 +140,10 @@ export interface ListingDetailDTO {
   availability: number;
   openToTrade: boolean;
   state: ListingState | 'Hidden' | 'Withdrawn' | 'Deactivated';
+  /** The listing's version, which `inventory.update` takes as `expectedVersion` (decision log Impl-2 #47). */
+  version?: number;
+  /** A single listing's catalog entry, so a client can show the card; null for a bundle (decision log Impl-2 #47). */
+  catalogEntryId?: CuidId | null;
   decision: ExplanationDTO;
 }
 export interface GetListingRequest { listingId: CuidId; actorId: CuidId | null }

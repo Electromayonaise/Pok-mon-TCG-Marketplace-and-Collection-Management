@@ -1,0 +1,36 @@
+/* Page-level layout shared by every feature: filter bars, two-column detail layouts, action rows, cards. */
+@layer components {
+  .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-2); }
+  .filters > div { flex: 1 1 16rem; margin-bottom: 0; }
+  .filterRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4); margin-bottom: var(--space-4); }
+  .filterRow > * { margin-bottom: 0; }
+  .meta { font: var(--type-meta); color: var(--ink-secondary); }
+
+  .detail { display: grid; gap: var(--space-8); align-items: start; }
+  @media (min-width: 860px) { .detail { grid-template-columns: minmax(16rem, 22rem) 1fr; } }
+
+  .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-4) 0; }
+
+  .card {
+    padding: var(--space-6);
+    margin-bottom: var(--space-4);
+    background: var(--surface-raised);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    box-shadow: var(--elevation-1);
+  }
+
+  :root[data-theme='crt'] .card { border-color: var(--border-strong); }
+  .narrow { max-width: 36rem; }
+  .hero { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius-lg); padding: var(--space-12) var(--space-6); margin-bottom: var(--space-8); }
+  .hero > :not([aria-hidden='true']) { position: relative; z-index: 1; }
+  .rowList { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+  .rowItem { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-3); align-items: center; padding: var(--space-4); background: var(--surface-raised); border: 1px solid var(--border-hairline); border-radius: var(--radius-md); }
+  :root[data-theme='crt'] .rowItem { border-color: var(--border-strong); }
+  .rowItem h3 { margin: 0; font-size: 1.0625rem; }
+  .split { display: grid; gap: var(--space-6); }
+  /* Grid items default to min-width: auto; a select with long option labels would widen the column past the screen. */
+  .split > * { min-width: 0; }
+  @media (min-width: 860px) { .split { grid-template-columns: 1fr 1fr; } }
+  .copyBox { font: var(--type-code); white-space: pre-wrap; padding: var(--space-3); background: var(--surface-sunken); border-radius: var(--radius-sm); border: 1px solid var(--border-hairline); }
+}

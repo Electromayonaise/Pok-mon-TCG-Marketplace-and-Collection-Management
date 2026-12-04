@@ -55,6 +55,38 @@ describe('access.completeIndividualProfile over HTTP (IDN-1.ingress, S-FR-IDN-7)
   });
 });
 
+describe('access.me over HTTP (IDN-3.me, BE-1)', () => {
+  it('without a session it is NotAuthenticated 401', async () => {
+    const { status, json } = await get('access.me', {}, '');
+    expect([status, json.error?.code]).toEqual([401, 'NotAuthenticated']);
+  });
+
+  it('a buyer reads their own capabilities: no seller track, not an admin, can buy', async () => {
+    await user(db, { id: id('camila'), emailVerified: true });
+    const { status, json } = await get('access.me', {}, await signIn(id('camila')));
+    expect(status).toBe(200);
+    expect(json.result?.data).toMatchObject({
+      userId: id('camila'), emailVerified: true, isAdmin: false, sellerKind: 'none', verification: 'none',
+      capabilities: { canBuy: true, canListAsIndividual: false, canListAsBusiness: false, isVerifiedBusiness: false, canModerate: false },
+    });
+  });
+
+  it('an individual seller reads their profile name and seller kind, and an admin reads canModerate', async () => {
+    await user(db, { id: id('valentina') });
+    await admin(db, id('sebastian'));
+    const cookie = await signIn(id('valentina'));
+    expect((await post('access.completeIndividualProfile', profile, cookie)).status).toBe(200);
+    expect((await get('access.me', {}, cookie)).json.result?.data).toMatchObject({ displayName: 'Valentina', sellerKind: 'individual', capabilities: { canListAsIndividual: true } });
+    expect((await get('access.me', {}, await signIn(id('sebastian')))).json.result?.data).toMatchObject({ isAdmin: true, capabilities: { canModerate: true } });
+  });
+
+  it('the actor comes from the session only: a userId in the input is RequestValidationFailed 400', async () => {
+    await user(db, { id: id('camila') });
+    const { status, json } = await get('access.me', { userId: id('sebastian') }, await signIn(id('camila')));
+    expect([status, json.error?.code]).toEqual([400, 'RequestValidationFailed']);
+  });
+});
+
 describe('admin.events.replay over HTTP (S-SYS.replay, S-FR-IDN-7)', () => {
   const replay = { eventId: id('ev1'), subscriber: 'listings' };
 

@@ -53,6 +53,11 @@ export interface SubmitApplicationResponse {
   decision: ExplanationDTO;
 }
 
+// VER-2.upload createDocumentUpload (frontend enabler BE-2, decision log Impl-2 #48): the signed direct-upload ticket for
+// one business document, keyed `business-document/<businessId>/<cuid2>` so VER-2 P3 accepts only the caller's own uploads.
+export interface CreateDocumentUploadRequest { businessId: CuidId }
+export interface CreateDocumentUploadResponse { uploadKey: string; signedUrl: string; token: string }
+
 // VER-3 getApplicationForReview
 export interface GetApplicationForReviewRequest { applicationId: CuidId; actorId: CuidId }
 export interface GetApplicationForReviewResponse {

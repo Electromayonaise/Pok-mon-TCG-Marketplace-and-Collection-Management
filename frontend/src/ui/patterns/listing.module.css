@@ -1,0 +1,47 @@
+@layer components {
+  .list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+
+  .row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: var(--space-4);
+    align-items: start;
+    padding: var(--space-4);
+    background: var(--surface-raised);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    box-shadow: var(--elevation-1);
+  }
+
+  :root[data-theme='crt'] .row { border-color: var(--border-strong); }
+  .body { min-width: 0; }
+  .title { font-size: 1.0625rem; margin: 0 0 var(--space-1); }
+  .meta { font: var(--type-meta); color: var(--ink-secondary); margin: 0 0 var(--space-2); }
+  .facts { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-2); font: var(--type-meta); }
+  .explanation { margin: 0 0 var(--space-1); }
+  .sharedExplanation { margin: 0 0 var(--space-3); font: var(--type-meta); color: var(--ink-secondary); }
+  .price { text-align: right; }
+
+  @media (max-width: 560px) {
+    .row { grid-template-columns: auto 1fr; }
+    .price { grid-column: 2; text-align: left; }
+  }
+
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
+  /* A phone fits only one 11rem card per row (a 5,000px catalog); two narrower columns is the shop-grid norm. */
+  @media (max-width: 480px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); } }
+
+  .tile {
+    display: grid;
+    gap: var(--space-2);
+    justify-items: center;
+    padding: var(--space-3);
+    background: var(--surface-raised);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    text-align: center;
+  }
+
+  :root[data-theme='crt'] .tile { border-color: var(--border-strong); }
+  .tile a { font-weight: 600; }
+}

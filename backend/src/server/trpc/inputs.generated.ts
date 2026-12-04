@@ -10,6 +10,7 @@ const SearchArea = z.strictObject({ lat: z.number(), lng: z.number(), radiusKm: 
 const CardCondition = z.enum(['NM', 'LP', 'MP', 'HP', 'DMG']);
 const Condition = z.union([CardCondition, z.literal('Sealed')]);
 const ListingHideReason = z.enum(['Counterfeit', 'ProhibitedItem', 'MisleadingListing', 'PersonalData', 'Spam', 'Other']);
+const ListingBatchItem = z.strictObject({ itemRef: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), condition: Condition, priceCop: z.number().int().min(1000).max(100000000), quantity: z.number().int().min(1).max(999), location: z.strictObject({ lat: z.number(), lng: z.number() }).nullable(), description: z.string().max(1000), openToTrade: z.boolean() });
 const SendTarget = z.union([z.strictObject({ recipientId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) }), z.strictObject({ conversationId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) })]);
 const SupportContactDTO = z.strictObject({ email: z.string(), whatsappE164: z.string().nullable() });
 const ReviewHideReason = z.enum(['Harassment', 'PersonalData', 'Spam', 'OffTopic', 'Other']);
@@ -22,6 +23,7 @@ const PaymentInstructionsInput = z.strictObject({ bankName: z.string(), accountT
 /** The wire input of every ingress procedure that takes one, keyed by procedure path. */
 export const INPUTS = {
   'access.completeIndividualProfile': z.strictObject({ displayName: z.string().min(2).max(400), contactPhone: z.string().regex(new RegExp("^\\+573[0-9]{9}$")), phoneSharingConsent: z.literal(true), phoneSharingConsentVersion: z.string(), defaultMeetingPoint: z.strictObject({ lat: z.number().min(-4.23).max(13.39), lng: z.number().min(-81.73).max(-66.85), city: z.string().min(2).max(60) }) }),
+  'access.me': z.strictObject({}),
   'access.traceCapabilities': z.strictObject({ targetUserId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) }),
   'admin.events.deliveries': z.strictObject({ kind: z.enum(['failed', 'stuck']), cursor: z.string().nullable() }),
   'admin.events.deliveryHealth': z.strictObject({}),
@@ -72,12 +74,15 @@ export const INPUTS = {
   'inventory.admin.unhide': z.strictObject({ listingId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), reasonCode: ListingHideReason, note: z.string().max(500).nullable() }),
   'inventory.contact': z.strictObject({ listingId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) }),
   'inventory.create': z.strictObject({ itemRef: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), condition: Condition, priceCop: z.number().int().min(1000).max(100000000), quantity: z.number().int().min(1).max(999), location: z.strictObject({ lat: z.number(), lng: z.number() }).nullable(), description: z.string().max(1000), openToTrade: z.boolean() }),
+  'inventory.createBatch': z.strictObject({ items: z.array(ListingBatchItem).min(1).max(16) }),
   'inventory.createBundle': z.strictObject({ title: z.string().min(1).max(120), priceCop: z.number().int().min(1000).max(100000000), components: z.array(z.strictObject({ itemRef: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), condition: CardCondition, perBundleQty: z.number().int().min(1).max(4), quantity: z.number().int().min(1).max(999) })).min(1).max(20), location: z.strictObject({ lat: z.number(), lng: z.number() }).nullable(), description: z.string().max(1000) }),
   'inventory.deactivate': z.strictObject({ listingId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) }),
   'inventory.get': z.strictObject({ listingId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) }),
   'inventory.mine': z.strictObject({ cursor: z.string().nullable() }),
   'inventory.reactivate': z.strictObject({ listingId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) }),
   'inventory.restock': z.strictObject({ listingId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), delta: z.number() }),
+  'inventory.scan.createUpload': z.strictObject({}),
+  'inventory.scan.recognize': z.strictObject({ uploadKey: z.string(), rows: z.number().int().min(1).max(4), cols: z.number().int().min(1).max(4) }),
   'inventory.update': z.strictObject({ listingId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), expectedVersion: z.number(), changes: z.strictObject({ priceCop: z.number().int().min(0).max(9007199254740991).optional(), description: z.string().optional(), openToTrade: z.boolean().optional() }) }),
   'messaging.inbox': z.strictObject({ cursor: z.string().nullable() }),
   'messaging.markRead': z.strictObject({ conversationId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), seq: z.number().int().min(0) }),
@@ -119,6 +124,7 @@ export const INPUTS = {
   'valuation.history': z.strictObject({ collectionId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), days: z.number().int().min(1).max(365) }),
   'valuation.trend': z.strictObject({ collectionId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), period: ValuationPeriod }),
   'verification.approve': z.strictObject({ applicationId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) }),
+  'verification.createDocumentUpload': z.strictObject({}),
   'verification.getApplicationForReview': z.strictObject({ applicationId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) }),
   'verification.legalIdentityAudit': z.strictObject({ cursor: z.string().nullable(), applicationId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")).optional() }),
   'verification.myStatus': z.strictObject({}),
@@ -134,6 +140,7 @@ export const INPUTS = {
 /** Every non-job ingress procedure: what router.v2.ts registers, on which builder. */
 export const PROCEDURES = [
   { procedure: 'access.completeIndividualProfile', kind: 'mutation', builder: 'authed' },
+  { procedure: 'access.me', kind: 'query', builder: 'authed' },
   { procedure: 'access.traceCapabilities', kind: 'mutation', builder: 'admin' },
   { procedure: 'admin.events.deliveries', kind: 'query', builder: 'admin' },
   { procedure: 'admin.events.deliveryHealth', kind: 'query', builder: 'admin' },
@@ -184,12 +191,15 @@ export const PROCEDURES = [
   { procedure: 'inventory.admin.unhide', kind: 'mutation', builder: 'admin' },
   { procedure: 'inventory.contact', kind: 'mutation', builder: 'canBuy' },
   { procedure: 'inventory.create', kind: 'mutation', builder: 'authed' },
+  { procedure: 'inventory.createBatch', kind: 'mutation', builder: 'authed' },
   { procedure: 'inventory.createBundle', kind: 'mutation', builder: 'authed' },
   { procedure: 'inventory.deactivate', kind: 'mutation', builder: 'authed' },
   { procedure: 'inventory.get', kind: 'query', builder: 'public' },
   { procedure: 'inventory.mine', kind: 'query', builder: 'authed' },
   { procedure: 'inventory.reactivate', kind: 'mutation', builder: 'authed' },
   { procedure: 'inventory.restock', kind: 'mutation', builder: 'authed' },
+  { procedure: 'inventory.scan.createUpload', kind: 'mutation', builder: 'authed' },
+  { procedure: 'inventory.scan.recognize', kind: 'mutation', builder: 'authed' },
   { procedure: 'inventory.update', kind: 'mutation', builder: 'authed' },
   { procedure: 'messaging.inbox', kind: 'query', builder: 'authed' },
   { procedure: 'messaging.markRead', kind: 'mutation', builder: 'authed' },
@@ -232,6 +242,7 @@ export const PROCEDURES = [
   { procedure: 'valuation.history', kind: 'query', builder: 'authed' },
   { procedure: 'valuation.trend', kind: 'query', builder: 'authed' },
   { procedure: 'verification.approve', kind: 'mutation', builder: 'admin' },
+  { procedure: 'verification.createDocumentUpload', kind: 'mutation', builder: 'authed' },
   { procedure: 'verification.getApplicationForReview', kind: 'mutation', builder: 'authed' },
   { procedure: 'verification.legalIdentityAudit', kind: 'query', builder: 'admin' },
   { procedure: 'verification.myStatus', kind: 'query', builder: 'authed' },

@@ -11,6 +11,7 @@ import { beforeEach } from 'vitest';
 import { PrismaClient } from '../generated/prisma/client.js';
 import { createAuth } from '../src/server/auth.js';
 import { compose } from '../src/server/composition.js';
+import type { CardRecognizer } from '../src/shared-kernel/external.js';
 import { betterAuthSessions } from '../src/server/sessions.js';
 import { serveTrpc } from '../src/server/trpc/init.js';
 import { VirtualClock } from './clock.js';
@@ -34,19 +35,30 @@ export function useComposedApp() {
   const storage = new InMemoryObjectStorage(clock);
   let app: ReturnType<typeof compose>;
   let sessions = 0;
+  // Scan to list (decision log Impl-2 #49): a test sets `answer` to play a deployed card model; null is "no model".
+  const recognizer = {
+    answer: null as Awaited<ReturnType<CardRecognizer['recognize']>>,
+    calls: [] as { rows: number; cols: number; bytes: number }[],
+    async recognize(input: Parameters<CardRecognizer['recognize']>[0]) {
+      recognizer.calls.push({ rows: input.rows, cols: input.cols, bytes: input.image.length });
+      return recognizer.answer;
+    },
+  };
 
   beforeEach(() => {
     clock.set(Date.parse(T0));
     storage.objects.clear();
     storage.signedReads.length = 0;
     storage.issuedTickets.length = 0;
+    recognizer.answer = null;
+    recognizer.calls.length = 0;
     const feed = new FixtureFeedSource({
       current: [{ externalKey: 'sv1-025', setCode: 'SV1', number: '025', name: 'Pikachu', kind: 'card', eraCode: 'SV' }], previous: [], defects: [], renamed: [],
     });
     const auth = createAuth({ prisma: new PrismaClient({ adapter: new PrismaPg(db.pool) }), secret: SECRET, baseUrl: 'http://localhost:3000', clock });
     const ok = async () => undefined;
     app = compose({ pool: db.pool, clock, sessions: betterAuthSessions(auth), handlers: { commission: ok, collections: ok }, storage, scanner: new SimulatedScanner(), feed,
-      fx: new FixtureFxRateSource([{ valor: '4130.00', validFrom: '2026-10-01', validTo: '2026-10-01' }]), ipHmacKey: IP_KEY });
+      fx: new FixtureFxRateSource([{ valor: '4130.00', validFrom: '2026-10-01', validTo: '2026-10-01' }]), recognizer, ipHmacKey: IP_KEY });
   });
 
   /** A live `"Session"` row and the cookie Better Auth signs for it. */
@@ -69,5 +81,5 @@ export function useComposedApp() {
     return { status: res.status, json: (await res.json()) as Reply['json'] };
   }
 
-  return { db, clock, storage, signIn, post, get };
+  return { db, clock, storage, recognizer, signIn, post, get };
 }

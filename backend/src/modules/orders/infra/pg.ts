@@ -40,7 +40,7 @@ const VISIBLE_TO = `("buyerId" = $2 OR ("businessId" = $2 AND "buyerPaidConfirme
 /** Every column a command or a read needs; the comprobante key only as a flag (AD-17), `comprobanteKeyOf` reads it for storage calls. */
 const ORDER_COLUMNS = `id, "buyerId", "businessId", "listingId", "listingSnapshot", qty, "unitPriceCop"::text AS "unitPriceCop", "totalCop"::text AS "totalCop",
   "reservationRef", "comprobanteObjectKey" IS NOT NULL AS "hasComprobante", "comprobanteUploadedAt", "buyerPaidConfirmedAt", "sellerReceivedConfirmedAt",
-  "buyerItemReceivedConfirmedAt", "cancelledAt", "expiredAt", "expiresAt", "createdAt"`;
+  "buyerItemReceivedConfirmedAt", "cancelledAt", "expiredAt", "expiresAt", "createdAt", "paymentInstructionsSnapshot"`;
 type RawOrder = Omit<OrderRow, 'unitPriceCop' | 'totalCop'> & { unitPriceCop: string; totalCop: string };
 const order = (r: RawOrder): OrderRow => ({ ...r, unitPriceCop: Number(r.unitPriceCop), totalCop: Number(r.totalCop) });
 

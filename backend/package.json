@@ -18,6 +18,7 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/db-migrate.mjs",
     "db:reset": "node --env-file-if-exists=.env scripts/db-migrate.mjs --reset",
     "db:pull": "node scripts/gen-prisma-schema.mjs && prisma generate",
+    "seed:demo": "node --env-file-if-exists=.env scripts/seed-demo.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "node tools/lint/node_modules/eslint/bin/eslint.js .",
     "test:lint-rules": "node --test tools/lint/tezg-plugin.test.mjs",
@@ -71,5 +72,8 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "zod": "4.6.7"
+  },
+  "overrides": {
+    "effect": "3.22.6"
   }
 }

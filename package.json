@@ -1,0 +1,15 @@
+{
+  "name": "tezg",
+  "private": true,
+  "description": "Run commands for the whole TEZG stack. Scripts only: no dependencies and no workspaces, so backend/ and frontend/ stay independent (each has its own package.json).",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/stack.mjs dev",
+    "prod": "node scripts/stack.mjs prod",
+    "prod:stop": "node scripts/stack.mjs prod:stop",
+    "seed:demo": "npm --prefix backend run seed:demo"
+  }
+}

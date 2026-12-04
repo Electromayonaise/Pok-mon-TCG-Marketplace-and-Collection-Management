@@ -36,6 +36,22 @@ export interface TraceCapabilitiesResponse {
   decision: ExplanationDTO;
 }
 
+// IDN-3.me getMe (frontend/docs/FRONTEND_PLAN.md §4, BE-1): the signed-in caller's own capabilities, for
+// navigation and route guards. The same derivation as IDN-3, for the caller only, so it needs no admin and no audit row.
+export interface GetMeRequest { userId: CuidId }
+export interface GetMeResponse {
+  userId: CuidId;
+  /** The name other people see: the profile's display name for an individual seller, else the account name. */
+  displayName: string;
+  emailVerified: boolean;
+  isAdmin: boolean;
+  sellerKind: SellerKind;
+  /** The latest business application's status, or 'none'. */
+  verification: 'none' | 'Pending' | 'Approved' | 'Rejected';
+  /** One entry per CapabilityName. */
+  capabilities: Record<CapabilityName, boolean>;
+}
+
 // S-FR-IDN-6 getSellerKinds / getReviewTarget
 export interface GetSellerKindsRequest { userIds: CuidId[] }
 export interface GetSellerKindsResponse { sellers: { userId: CuidId; sellerKind: SellerKind; verified: boolean }[] }

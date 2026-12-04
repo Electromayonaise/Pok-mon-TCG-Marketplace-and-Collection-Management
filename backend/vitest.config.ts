@@ -68,6 +68,16 @@ export default defineConfig({
           testTimeout: 300_000,
         },
       },
+      // The demo marketplace (frontend/docs/FRONTEND_PLAN.md §4, BE-3): `npm run seed:demo` runs this one file into the
+      // database DEMO_DATABASE_URL names. It is no test of the product; no gate runs it.
+      {
+        test: {
+          name: 'demo-seed',
+          include: ['test-support/demo/seed.demo.ts'],
+          setupFiles: ['test-support/solu2/network-guard.ts'],
+          testTimeout: 300_000,
+        },
+      },
       // Impl-1: the unit and integration tests colocated with the code they prove (statement §4.1).
       {
         test: {

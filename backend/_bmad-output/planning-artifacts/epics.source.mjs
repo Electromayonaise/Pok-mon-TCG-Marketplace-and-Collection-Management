@@ -155,7 +155,7 @@ export default {
         {
           title: 'Trace capabilities for admins and answer neighbours\' identity queries', kind: 'Supporting',
           as: 'As an admin, I want to trace why an account holds each capability, audited, so that support can explain access without reading legal data.',
-          ops: ['IDN-3', 'S-FR-IDN-6.kinds', 'S-FR-IDN-6.target', 'P-IDN.contact', 'P-IDN.names'], tests: ['IDN-3.Q1', 'IDN-3.Q2', 'IDN-3.P2', 'IDN-3.I1', 'IDN-3.I3', 'S-FR-IDN-6.h', 'S-FR-IDN-6.f', 'P-IDN.contact.h', 'P-IDN.names.h', 'NFR-IDN-1.sellerKinds'], depends: ['2.3'],
+          ops: ['IDN-3', 'IDN-3.me', 'S-FR-IDN-6.kinds', 'S-FR-IDN-6.target', 'P-IDN.contact', 'P-IDN.names'], tests: ['IDN-3.Q1', 'IDN-3.Q2', 'IDN-3.P2', 'IDN-3.I1', 'IDN-3.I3', 'S-FR-IDN-6.h', 'S-FR-IDN-6.f', 'P-IDN.contact.h', 'P-IDN.names.h', 'NFR-IDN-1.sellerKinds'], depends: ['2.3'],
           happy: ['Andrés is an Approved business.', 'an admin traces his capabilities.', 'six capabilities in fixed order, each citing its source facts and equal to `getCapabilities`; one `CapabilityAuditRead` and one admin audit row.'],
           failure: ['the target id is unknown.', 'an admin traces it.', '`AccountNotFound` (404) with zero writes; no trace ever carries a legal-identity value.'],
         },
@@ -179,7 +179,7 @@ export default {
         {
           title: 'Submit a business application with its legal identity', kind: 'Core',
           as: 'As Andrés, I want to apply as a business with my NIT and documents once, so that an admin can verify me.',
-          ops: ['VER-2'], tests: ['VER-2.Q1', 'VER-2.I1', 'VER-2.P5', 'VER-2.I2'], depends: ['2.2', '1.2'],
+          ops: ['VER-2', 'VER-2.upload'], tests: ['VER-2.Q1', 'VER-2.I1', 'VER-2.P5', 'VER-2.I2'], depends: ['2.2', '1.2'],
           happy: ['a fresh account and a PDF in quarantine.', 'Andrés submits his business name, NIT, documents, payment instructions and consent.', 'one Pending application with its legal identity and profile; the audit row omits the NIT; no event.'],
           failure: ['Andrés already has a Pending application, and on another account a profile completion races a submit, 100 times.', 'he submits again, and the race runs.', '`ApplicationAlreadyPending` (409) with one Pending row; in the race exactly one of the profile or the application wins, never both.'],
         },
@@ -273,7 +273,7 @@ export default {
         {
           title: 'List a card and share one stock pool', kind: 'Core',
           as: 'As Valentina, I want to list 3 copies of a card and have a second listing of the same copy share the stock, so that I never oversell.',
-          ops: ['INV-2'], tests: ['INV-2.Q1', 'INV-2.I1', 'INV-2.Q2', 'INV-2.I2', 'INV-2.R1', 'NFR-INV-4.create'], depends: ['2.3', '4.5'],
+          ops: ['INV-2', 'INV-2.scanUpload', 'INV-2.scan', 'INV-2.batch'], tests: ['INV-2.Q1', 'INV-2.I1', 'INV-2.Q2', 'INV-2.I2', 'INV-2.R1', 'NFR-INV-4.create'], depends: ['2.3', '4.5'],
           happy: ['Valentina is an individual seller with no unit for the card.', 'she lists 3 copies, then lists the same copy again.', 'a unit of 3 and an Active listing; the second listing links the unit unchanged and explains the ignored quantity.'],
           failure: ['an Approved business has no commission projection yet, a Pending business lists, and two listings of one copy are created at once.', 'the listings are created.', 'the first is Paused (fail-closed), the second Unverified with the `ListingUnverified` notice, and the concurrent pair shares one unit.'],
         },

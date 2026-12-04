@@ -907,3 +907,114 @@
 - **Evidence:** `evidence/impl2/32-ci-run.log` (run 7), `ci-runs.json`. The confirming run is reported to Mateo.
 - **Artifact changed:** `.github/workflows/impl2-quality-gate.yml`, `32-ci-run.log`, `ci-runs.json`, `traceability-matrix.md`, `SHA256SUMS`.
 - **Decided by:** Mateo (#42).
+
+
+### 44. `access.me`, the caller's own capabilities, for the frontend's navigation and guards (BE-1)
+
+- **Phase:** frontend enablers (`frontend/docs/FRONTEND_PLAN.md` §4, BE-1), after Impl-2.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - The frontend could not tell an admin, an individual seller or a business from any other account: `getCapabilities` is an internal port, and the only exposed trace, `access.traceCapabilities`, is admin-only and audited. Without it `/admin` and `/tienda` showed "No disponible" to everyone.
+  - Added `access.me`, an `authed` query registered as **IDN-3.me**, a variant of IDN-3: the same FR-IDN-1 derivation for the session user only, plus the display name, with zero writes and no audit row. An admin reading another account still uses IDN-3, audited.
+  - Registered as a variant rather than a new `S-FR-IDN-8` clause, because the epics and trace generators read an `S-FR-<M>-<n>` id as a PRD requirement, and the PRD has no FR-IDN-8; the capability rule it serves is FR-IDN-1.
+  - `operations.json` (one operation, one ingress row), the DTO in `idn.v2.dto.ts`, `IdnServiceV2.getMe`, the resolver in `composition.ts`, the variant in contracts.md §1 under IDN-3, and the binding in `epics.source.mjs` (Story 2.5). The generated surface, `epics.md` and the traceability matrix were regenerated.
+- **Human decision:** the product owner asked for all phases of the frontend plan, which lists BE-1 in Phase 1. ACCEPT.
+- **Evidence:** `src/server/composition-access.test.ts`, "access.me over HTTP" (4 tests).
+- **Artifact changed:** `operations.json`, `openapi.yaml`, `dto.ts`, `inputs.generated.ts`, `idn.v2.ts`, `idn.v2.dto.ts`, `composition.ts`, `contracts.md`, `epics.source.mjs`, `epics.md`, `traceability-matrix.md`, the path count of `[SYS-8.R2.static]` in `sys_fitness.test.ts` (115 → 116) and the procedure count in `router.test.ts` (109 → 110).
+- **Decided by:** Mateo.
+
+
+### 45. Catalog entries carry their set's code and name (frontend gap)
+
+- **Phase:** frontend Phase 3 (public pages), after Impl-2.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - Every catalog read (`catalog.browse`, `discovery.cardDetail`, the binder's entries) returned a `setId` and no set name, and no procedure lists the sets, so the frontend could not write "151 · #006" or name a set filter. The browse facet for sets carries ids only.
+  - `CatalogEntryDTO` gains `setCode` and `setName`, read by two correlated sub-selects in the one shared column list (`ENTRY_COLUMNS` in `src/modules/catalog/infra/pg.ts`), so every read that returns an entry has them.
+  - The fields are optional in the DTO although every read fills them: the ATDD suites build `CatalogEntryDTO` test doubles by hand, and an additive optional field leaves that frozen evidence untouched.
+- **Human decision:** the product owner asked for all phases of the frontend plan. ACCEPT.
+- **Evidence:** the catalog, discovery and collection composition tests and the CAT and DSC ATDD suites pass unchanged.
+- **Artifact changed:** `cat.v2.dto.ts`, `src/modules/catalog/infra/pg.ts`, the generated `openapi.yaml` and `dto.ts`.
+- **Decided by:** Mateo.
+
+
+### 46. The order view carries the shop, the frozen payment details and the comprobante time (frontend gap)
+
+- **Phase:** frontend Phase 5 (buyer), after Impl-2.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - `orders.get` and `orders.mine` returned no seller and no payment instructions: the bank details appeared only in the `orders.create` response, so a buyer who reloaded the order page (UJ-1, page 6.2) could no longer see where to transfer, and the page could not name the shop or tell whether a comprobante was already uploaded.
+  - `OrderViewDTO` gains `businessId`, `paymentInstructions` (the `paymentInstructionsSnapshot` frozen at purchase; for the buyer only, null for the business) and `comprobanteUploadedAt`. The comprobante key itself still never leaves the service (AD-17). The repository now reads the snapshot column it already wrote.
+  - The fields are optional in the DTO, as in #45, so the hand-built test doubles stay valid.
+- **Human decision:** the product owner asked for all phases of the frontend plan. ACCEPT.
+- **Evidence:** `composition-orders.test.ts` and the orders ATDD suites pass unchanged.
+- **Artifact changed:** `ord.v2.dto.ts`, `ports/ord.v2.ts`, `infra/pg.ts`, `application/ord.v2.ts`, the generated `openapi.yaml` and `dto.ts`.
+- **Decided by:** Mateo.
+
+
+### 47. Listing reads carry their version and, for a single, its catalog entry (frontend gap)
+
+- **Phase:** frontend Phase 7 (seller and shop), after Impl-2.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - `inventory.update` requires `expectedVersion`, but neither `inventory.get` nor `inventory.mine` returned a listing's version, so a seller's client could never change a price or a description (page 4.2). The listing page also could not show the card it sells.
+  - `ListingDetailDTO` gains `version` and `catalogEntryId` (the single listing's inventory unit entry; null for a bundle), both already on the repository row.
+  - Optional in the DTO, as in #45 and #46, so the hand-built test doubles stay valid.
+- **Human decision:** the product owner asked for all phases of the frontend plan. ACCEPT.
+- **Evidence:** the catalog-and-listings composition tests and the INV ATDD suites pass unchanged.
+- **Artifact changed:** `inv.v2.dto.ts`, `application/inv.v2.ts`, the generated `openapi.yaml` and `dto.ts`.
+- **Decided by:** Mateo.
+
+
+### 48. BE-2: development adapters, and the upload ticket for business documents
+
+- **Phase:** frontend enablers (`frontend/docs/FRONTEND_PLAN.md` §4, BE-2), after Impl-2.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - Object storage, the scanner, mail, the catalog feed and the TRM source have no provider yet (`UNWIRED_*` in `composition.ts`), so comprobantes, top-up proofs, business documents, sign-up, feed runs and TRM retries answered 500 at run time, and those screens could be exercised only against mocks.
+  - **Development adapters** in `app/_server/dev-adapters.ts`, bound by `runtime.ts` when `TEZG_DEV_ADAPTERS=1` and refused when `NODE_ENV` is production: local-disk object storage whose upload and read URLs are HMAC-signed under `BETTER_AUTH_SECRET` and served by `app/api/dev/storage/[op]/route.ts` (404 when off; reads only from the three promoted buckets, as attachments with `nosniff`); a scanner that checks the file signature only; a mail sender that prints the verification link to the server console; the catalog feed of `assets/dev/catalog-feed.json` (generated from the demo catalog); a fixture TRM. They sit in `app/_server`, outside the `src/` purity and wall-clock scans, beside the runtime's other adapters. Production keeps every port unwired.
+  - **`verification.createDocumentUpload`**, registered as **VER-2.upload**: the comprobante (ORD) and top-up proof (COM) had upload tickets, business documents did not, so the application form could not attach one. The ticket's key is `business-document/<businessId>/<cuid2>`, the prefix VER-2 P3 already requires, so a caller can submit only documents they uploaded. Zero writes.
+- **Human decision:** the product owner asked for all phases of the frontend plan, which puts all four enablers in scope. ACCEPT.
+- **Evidence:** `composition-verification.test.ts`, "verification.createDocumentUpload over HTTP" (3 tests); the router and fitness path counts move to 111 and 117.
+- **Artifact changed:** `operations.json`, the generated surface, `ver.v2.dto.ts`, `ver.v2.ts`, `composition.ts`, `contracts.md` (VER-2.upload), `epics.source.mjs`, `epics.md`, `traceability-matrix.md`, `router.test.ts`, `sys_fitness.test.ts`, `app/_server/dev-adapters.ts`, `app/_server/runtime.ts`, `app/api/dev/storage/[op]/route.ts`, `assets/dev/catalog-feed.json`, `.env.example`, `.gitignore`.
+- **Decided by:** Mateo.
+
+
+### 49. Scan to list: photograph a page of cards and publish them all at once, with the recognizer left as a port (feature)
+
+- **Phase:** product feature after the frontend plan, ahead of the card model.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - Listing many cards by hand is tedious. The product owner wants a seller to photograph up to a 4 × 4 page of cards, have a model name each card, and list them all quickly. The model will be trained later; this change builds everything around it.
+  - **`CardRecognizer`** (`shared-kernel/external.ts`): given the photo and the grid, candidate catalog ids per (row, col) pocket with a confidence. Optional in `InvServiceV2` and in `AppDeps`: absent, `NO_CARD_MODEL` answers null and no pocket is named. Deploying a model means binding an adapter in `app/_server/runtime.ts`; no other code changes.
+  - **INV-2.scanUpload** `inventory.scan.createUpload`: an upload ticket for `card-scan/<sellerId>/<cuid2>`, for a caller who may list (IDN-2). Zero writes.
+  - **INV-2.scan** `inventory.scan.recognize({ uploadKey, rows, cols })`: the photo goes through the AD-SYS-8 checks a comprobante does (own prefix, 10 MB, JPEG or PNG by its bytes, scanner), else `ScanImageInvalid`. It is kept in a new `card-scans` bucket under `<sellerId>/<scanId>`, as the model's future training data, and handed to the recognizer; candidates that name no catalog entry are dropped; the answer has one slot per pocket. With no model the decision is `ScanRecognitionUnavailable` (`allowedWithNotice`), never an error, so the frontend flow works today with the seller picking each card. No database row: a scan is a draft the seller holds in the browser.
+  - **INV-2.batch** `inventory.createBatch({ items })` (1–16): each item is an INV-2 `createListing` of its own, in order; eligibility is checked once up front, and after that a refused item is that item's result (code and decision) and does not stop the others. One transaction per item, not one for the batch, so a half-reviewed page is not lost to one bad price.
+  - `recognizer` is not a generated external of INV: the ATDD and NFR fixtures build INV's dependencies and would all need a recognizer they never use.
+- **Human decision:** the product owner asked for the camera feature with everything around the model built and the model left for later. ACCEPT.
+- **Evidence:** `src/server/composition-scan.test.ts` (11 tests), `src/modules/listings/scan-domain.test.ts` (7 tests); the router and fitness path counts move to 114 and 120.
+- **Artifact changed:** `operations.json`, the generated surface, `inv.v2.dto.ts`, `inv.v2.ts`, `domain/scan.ts`, `shared-kernel/external.ts`, `shared-kernel/codes.ts`, `shared-kernel/messages.test.ts` (three numeric placeholders), `composition.ts`, `contracts.md` (INV-2 variants and four §13 rows), `epics.source.mjs`, `epics.md`, `traceability-matrix.md`, `router.test.ts`, `sys_fitness.test.ts`, `test-support/http-app.ts`.
+- **Decided by:** Mateo.
+
+
+### 50. New advisories fail `gate:deps` on PR #15; cross-spawn is updated and effect is overridden to its patched 3.x (CI)
+
+- **Phase:** CI, PR #15 (the frontend branch).
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **Run** [47409241431](https://github.com/Electromayonaise/Pok-mon-TCG-Marketplace-and-Collection-Management/actions/runs/47409241431): `gate` failed in `gate:deps`, so `release` printed `Quality gate: FAIL`; `e2e` and `nfr-k6` passed. `main` last passed on 2026-11-15. The advisories were published after that, so the cause is new advisories against unchanged dependencies, not the PR's code:
+    - **cross-spawn 7.0.6** (critical): GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh. It comes in through `prisma` › `@prisma/dev` › `foreground-child`, and in `tools/lint` through `eslint`.
+    - **effect 3.20.0** (high): GHSA-7589-6fvf-x4pw. It is pinned by `@prisma/config`, which `prisma` and `better-auth`'s Prisma adapter bring into the production tree.
+  - **Fix:**
+    - cross-spawn: `npm audit fix` in `backend/` and `backend/tools/lint/` moves it to 7.1.2. Only the lockfiles change.
+    - effect: no Prisma release depends on a patched effect, and npm's own suggestion was a semver-major downgrade to prisma 6.12. Instead, `"overrides": { "effect": "3.22.6" }` takes the patched release in the same 3.x line.
+  - **Checks:** `prisma validate` and `prisma generate` pass; 793 of 793 unit tests pass; `check-deps.mjs` reports no high or critical advisory.
+  - **Not changed:**
+    - Next.js 16.4.1 has moderate advisories (fixed in 16.5.0), and typescript-eslint and minimatch in `tools/lint` have moderate ones. The gate counts only high and critical, so these are recorded here as known for a later upgrade.
+- **Agent default:** remove the override once `@prisma/config` itself depends on effect ≥ 3.22.1.
+- **Follow-up (automated security review):**
+  - An override can repoint a package to any version or source without passing the approved list. `check-deps.mjs` therefore now reads `overrides` as a manifest field: each entry must be an exact version (nested overrides are refused) and on the approved list. `effect` is approved under this entry.
+  - In the lockfile, npm re-marked 39 entries from `devOptional` to `dev`. All are vitest's coverage and build tooling (`@vitest/coverage-v8`, rolldown and lightningcss bindings, `@babel/parser`), which is development-only, so the production audit scope is unchanged.
+  - npm does not record `overrides` in the lockfile root. A dropped override would put effect back to 3.20.0, and `gate:deps` would fail on its advisory again.
+- **Artifact changed:** `package.json` (`overrides`), `package-lock.json`, `tools/lint/package-lock.json`, `scripts/check-deps.mjs`.
+- **Decided by:** Martín, on behalf of both.
