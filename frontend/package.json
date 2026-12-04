@@ -1,0 +1,69 @@
+{
+  "name": "tezg-frontend",
+  "private": true,
+  "version": "0.0.0",
+  "description": "TEZG web client: a Vite + React SPA over the backend's HTTP API. Its only knowledge of the backend is contract/openapi.yaml.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "postinstall": "npm --prefix tools ci --no-audit --no-fund",
+    "dev": "vite",
+    "dev:mock": "vite --mode mock",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "node tools/node_modules/eslint/bin/eslint.js .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "contract:sync": "node scripts/sync-contract.mjs",
+    "gen:api": "node scripts/gen-api-types.mjs",
+    "gate:contract": "node scripts/sync-contract.mjs --check && node scripts/gen-api-types.mjs --check",
+    "gate:deps": "node scripts/check-deps.mjs",
+    "gate": "npm run typecheck && npm run lint && npm run test:lint-rules && npm run gate:deps && npm run gate:contract && npm run gate:coverage && npm run test && npm run build && npm run gate:bundle",
+    "test:lint-rules": "node --test tools/boundaries.test.mjs",
+    "gate:coverage": "node scripts/check-coverage.mjs",
+    "gate:bundle": "node scripts/check-bundle.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource/vt323": "5.3.0",
+    "@hookform/resolvers": "7.0.7",
+    "@hugeicons/core-free-icons": "4.4.0",
+    "@hugeicons/react": "1.1.10",
+    "@tanstack/react-query": "5.108.0",
+    "gsap": "3.15.1",
+    "matter-js": "0.20.0",
+    "motion": "12.43.0",
+    "ogl": "1.0.11",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-hook-form": "7.92.0",
+    "react-router": "8.5.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@playwright/test": "1.64.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.12",
+    "@types/matter-js": "0.19.8",
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "jsdom": "31.0.1",
+    "msw": "3.0.7",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.0.5"
+  },
+  "overrides": {
+    "playwright-core": "1.64.1"
+  }
+}

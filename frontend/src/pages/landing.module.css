@@ -1,0 +1,48 @@
+@layer components {
+  .landing { display: grid; gap: var(--space-8); }
+
+  .hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 26rem;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    text-align: center;
+    padding: var(--space-12) var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  .hero > :not([aria-hidden='true']), .section > :not([aria-hidden='true']) { position: relative; z-index: 1; }
+  .hero h1 { font-size: clamp(1.75rem, 4.5vw, 3rem); max-width: 40rem; }
+  :root[data-theme='crt'] .hero h1 { font-size: clamp(2.25rem, 5.5vw, 3.75rem); text-shadow: -1px 0 #FF4FD8, 1px 0 #4FE3FF; }
+  :root[data-theme='crt'][data-effects='off'] .hero h1 { text-shadow: none; }
+
+  .osdRow { position: absolute; top: var(--space-4); left: var(--space-4); right: var(--space-4); display: flex; justify-content: space-between; margin: 0; }
+  .wordmark { margin: 0 0 var(--space-2); font: 700 clamp(3.5rem, 12vw, 7rem)/1 var(--font-display); letter-spacing: 0.14em; color: var(--accent); }
+  :root[data-theme='crt'] .wordmark { font-weight: 400; text-shadow: -2px 0 #FF4FD8, 2px 0 #4FE3FF; }
+  :root[data-theme='crt'][data-effects='off'] .wordmark { text-shadow: none; }
+  .lead { font-size: 1.125rem; max-width: 36rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: center; margin-top: var(--space-4); }
+
+  .section { position: relative; isolation: isolate; overflow: hidden; padding: var(--space-6); border-radius: var(--radius-lg); }
+  .pillars, .steps { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  .pillars li, .steps li, .tracks > div {
+    padding: var(--space-6);
+    background: var(--surface-raised);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    box-shadow: var(--elevation-1);
+  }
+
+  :root[data-theme='crt'] :is(.pillars li, .steps li, .tracks > div) { border-color: var(--border-strong); }
+  .steps { counter-reset: step; }
+  .steps li h3::before { counter-increment: step; content: counter(step) '. '; color: var(--contrast); }
+  .tracks { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
+  .bigFigure { font: var(--type-heading); }
+  .trust { background: var(--surface-sunken); }
+  .faq { padding: var(--space-3) 0; border-bottom: 1px solid var(--border-hairline); }
+  .faq summary { cursor: pointer; font-weight: 600; min-height: var(--target-min); display: flex; align-items: center; }
+  .close { text-align: left; }
+}
