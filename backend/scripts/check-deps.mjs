@@ -31,6 +31,8 @@ const APPROVED = {
     '@vitest/coverage-v8': 'Impl-2 #3 (branch coverage of the domain cores, the peer of vitest 5.0.5)',
     '@playwright/test': 'Impl-2 #3 (Flow E: browser E2E with Page Objects and traces)',
     '@axe-core/playwright': 'Impl-2 #31, #33 (axe-core WCAG 2.x A/AA scans in the Playwright journeys, NFR-SYS-11)',
+    // An override pins a transitive package, so it is a manifest entry like any other: exact and approved.
+    effect: 'Impl-2 #50 (override: the patched 3.x of the version @prisma/config pins)',
   },
   'tools/lint': {
     eslint: '#7',
@@ -46,11 +48,12 @@ let checked = 0;
 
 for (const [dir, approved] of Object.entries(APPROVED)) {
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
-  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'overrides']) {
     for (const [name, version] of Object.entries(manifest[field] ?? {})) {
       checked++;
       const where = `${dir}/package.json ${field}.${name}`;
-      if (!EXACT.test(version)) problems.push(`${where}: "${version}" is not an exact version`);
+      // A nested override (an object) is not allowed: the version must be readable here.
+      if (typeof version !== 'string' || !EXACT.test(version)) problems.push(`${where}: "${version}" is not an exact version`);
       if (!(name in approved)) problems.push(`${where}: not on the approved list (add a decision-log entry first)`);
     }
   }

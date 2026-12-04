@@ -1011,6 +1011,10 @@
   - **Checks:** `prisma validate` and `prisma generate` pass; 793 of 793 unit tests pass; `check-deps.mjs` reports no high or critical advisory.
   - **Not changed:**
     - Next.js 16.4.1 has moderate advisories (fixed in 16.5.0), and typescript-eslint and minimatch in `tools/lint` have moderate ones. The gate counts only high and critical, so these are recorded here as known for a later upgrade.
-- **Agent default:** an override, not a new package, so the approved list is unchanged. Remove the override once `@prisma/config` itself depends on effect ≥ 3.22.1.
-- **Artifact changed:** `package.json` (`overrides`), `package-lock.json`, `tools/lint/package-lock.json`.
+- **Agent default:** remove the override once `@prisma/config` itself depends on effect ≥ 3.22.1.
+- **Follow-up (automated security review):**
+  - An override can repoint a package to any version or source without passing the approved list. `check-deps.mjs` therefore now reads `overrides` as a manifest field: each entry must be an exact version (nested overrides are refused) and on the approved list. `effect` is approved under this entry.
+  - In the lockfile, npm re-marked 39 entries from `devOptional` to `dev`. All are vitest's coverage and build tooling (`@vitest/coverage-v8`, rolldown and lightningcss bindings, `@babel/parser`), which is development-only, so the production audit scope is unchanged.
+  - npm does not record `overrides` in the lockfile root. A dropped override would put effect back to 3.20.0, and `gate:deps` would fail on its advisory again.
+- **Artifact changed:** `package.json` (`overrides`), `package-lock.json`, `tools/lint/package-lock.json`, `scripts/check-deps.mjs`.
 - **Decided by:** Martín, on behalf of both.
