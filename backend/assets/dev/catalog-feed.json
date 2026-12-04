@@ -1,5 +1,5 @@
 {
-  "comment": "Development catalog feed (BE-2): the demo catalog of test-support/demo/catalog.ts at today's prices. Served by the dev feed adapter when TEZG_DEV_ADAPTERS=1. The sets must exist first: npm run seed:demo creates them.",
+  "comment": "Development catalog feed (BE-2): the demo catalog of test-support/demo/catalog.ts at today's prices. Served by the dev feed adapter when TEZG_DEV_ADAPTERS=1. The run registers the sets below before reading rows (decision log Impl-2 #51).",
   "sets": [
     {
       "code": "SV1",

@@ -2,6 +2,7 @@
 // 003_create_catalog.sql (git 853449c:docs/solu-1/planning/schemas/); the Solu-2 PgCatRepository at
 // the end is bound to _bmad-output/planning-artifacts/detailed-design/schemas.
 import { NotImplementedError } from '../../../shared-kernel/errors.js';
+import type { FeedSourceSet } from '../../../shared-kernel/external.js';
 import type { Sql, Tx } from '../../../shared-kernel/ports.js';
 import type { CuidId, IsoDate, IsoInstant } from '../../../shared-kernel/types.js';
 import type { Breaker, BreakerState } from '../domain/breaker.js';
@@ -179,6 +180,20 @@ export class PgCatRepository implements CatRepository {
   async readSetIds(tx: Tx): Promise<Map<string, CuidId>> {
     const { rows } = await tx.query<{ code: string; id: CuidId }>(`SELECT code, id FROM "CatalogSet"`);
     return new Map(rows.map((r) => [r.code, r.id]));
+  }
+
+  async upsertSet(tx: Tx, newId: CuidId, set: FeedSourceSet, now: IsoInstant): Promise<'inserted' | 'updated' | null> {
+    // xmax = 0 only on a freshly inserted row; the WHERE leaves an unchanged set untouched, so it returns no row.
+    const { rows } = await tx.query<{ inserted: boolean }>(
+      `INSERT INTO "CatalogSet" AS s (id, code, name, era, "releaseDate", "cardCount", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $7)
+       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, era = EXCLUDED.era, "releaseDate" = EXCLUDED."releaseDate",
+         "cardCount" = EXCLUDED."cardCount", "updatedAt" = EXCLUDED."updatedAt"
+       WHERE (s.name, s.era, s."releaseDate", s."cardCount") IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.era, EXCLUDED."releaseDate", EXCLUDED."cardCount")
+       RETURNING (xmax = 0) AS inserted`,
+      [newId, set.code, set.name, set.era, set.releaseDate, set.cardCount, now],
+    );
+    return rows[0] === undefined ? null : rows[0].inserted ? 'inserted' : 'updated';
   }
 
   async readRateOnOrBefore(tx: Tx, date: IsoDate): Promise<{ copPerUsdCentavos: number; validFrom: IsoDate } | null> {

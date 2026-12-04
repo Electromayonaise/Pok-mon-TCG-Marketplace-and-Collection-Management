@@ -4,12 +4,15 @@
 // gate and the wired router come from src/server/composition.ts, built on first use so
 // `next build` reads no configuration. `_server` is a private Next.js folder: it is never a route.
 import { createAuth, type Auth } from '../../src/server/auth.js';
+import { DatosGovTrm } from '../../src/modules/catalog/infra/datos-gov-trm.js';
+import { PokemonTcgFeed } from '../../src/modules/catalog/infra/pokemontcg.js';
 import { compose } from '../../src/server/composition.js';
 import { db } from '../../src/server/db.js';
 import { betterAuthSessions } from '../../src/server/sessions.js';
 import { loadConfig } from '../../src/shared-kernel/config.js';
 import { serveTrpc } from '../../src/server/trpc/init.js';
 import type { ErrorBody } from '../../src/shared-kernel/explanation.js';
+import type { CatalogFeedSource, FxRateSource } from '../../src/shared-kernel/external.js';
 import type { Clock } from '../../src/shared-kernel/ports.js';
 import { createLogger } from '../../src/shared-kernel/regulated.js';
 import { consoleEmailSender, devAdaptersEnabled, fileCatalogFeed, fixtureFx, LocalObjectStorage, passThroughScanner } from './dev-adapters.js';
@@ -32,6 +35,18 @@ function appAuth(): Auth {
   return authInstance;
 }
 
+/**
+ * The real catalog feed and TRM source (decision log Impl-2 #51), when configured: pokemontcg.io and datos.gov.co.
+ * Each one set wins over its dev adapter; unset, the dev adapter (TEZG_DEV_ADAPTERS=1) or nothing binds the port.
+ */
+function realSources(): { feed?: CatalogFeedSource; fx?: FxRateSource } {
+  const { catalogSource, fxSource } = loadConfig();
+  return {
+    ...(catalogSource ? { feed: new PokemonTcgFeed({ setIds: catalogSource.setIds, apiKey: catalogSource.apiKey }) } : {}),
+    ...(fxSource ? { fx: new DatosGovTrm({ appToken: fxSource.appToken }) } : {}),
+  };
+}
+
 /** The composed application, built once per process. */
 export function application(): ReturnType<typeof compose> {
   if (!app) {
@@ -40,6 +55,7 @@ export function application(): ReturnType<typeof compose> {
     app = compose({
       pool: db().pool, clock: systemClock, sessions: betterAuthSessions(auth), ipHmacKey, jobsSecret, log, auth,
       ...(dev ? { storage: dev.storage, scanner: dev.scanner, feed: dev.feed, fx: dev.fx } : {}),
+      ...realSources(),
       // Scan to list (decision log Impl-2 #49): no card model is deployed yet, so no `recognizer` is bound and scans
       // name no card. A trained model plugs in here as a `CardRecognizer` (src/shared-kernel/external.ts).
     });

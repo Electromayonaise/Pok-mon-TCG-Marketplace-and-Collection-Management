@@ -28,9 +28,21 @@ export interface MalwareScanner {
 /** One raw row of the catalog feed (ADD-§8.1 validates it). */
 export type FeedSourceRow = Record<string, string | number | null>;
 
+/**
+ * One set the feed's rows may name (decision log Impl-2 #51). `code` is what a row's `setCode` carries; `releaseDate`
+ * is a calendar date. A run registers the sets it does not know yet and refreshes the others before reading rows.
+ */
+export interface FeedSourceSet {
+  code: string;
+  name: string;
+  era: string;
+  releaseDate: IsoDate | null;
+  cardCount: number | null;
+}
+
 /** The catalog feed (OQ-9: a fixture in V1). Fault switches of ADD-§8.3 live in the simulated adapter. */
 export interface CatalogFeedSource {
-  openRun(): Promise<{ sourceName: string; totalRows: number }>;
+  openRun(): Promise<{ sourceName: string; totalRows: number; sets?: FeedSourceSet[] }>;
   readRows(cursor: number, limit: number): Promise<{ rows: { rowNumber: number; row: FeedSourceRow }[]; done: boolean }>;
 }
 

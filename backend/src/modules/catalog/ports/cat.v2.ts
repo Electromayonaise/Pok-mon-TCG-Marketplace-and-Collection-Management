@@ -18,6 +18,7 @@ export interface CatV2Deps {
 }
 // </gen-solu2-api>
 
+import type { FeedSourceSet } from '../../../shared-kernel/external.js';
 import type { Tx } from '../../../shared-kernel/ports.js';
 import type { CuidId, IsoDate, IsoInstant } from '../../../shared-kernel/types.js';
 import type { Breaker } from '../domain/breaker.js';
@@ -128,6 +129,11 @@ export interface CatRepository {
   listRuns(tx: Tx, after: RunKey | null, limit: number): Promise<FeedRunDTO[]>;
   /** ADD-§8.1 rule 2: every set code with its id. */
   readSetIds(tx: Tx): Promise<Map<string, CuidId>>;
+  /**
+   * Decision log Impl-2 #51: inserts a set under `newId`, or refreshes the one with its code when a field differs.
+   * 'inserted', 'updated', or null when the stored set already matched.
+   */
+  upsertSet(tx: Tx, newId: CuidId, set: FeedSourceSet, now: IsoInstant): Promise<'inserted' | 'updated' | null>;
   /** AD-CAT-2 rule 1: the TRM covering `date`, else the latest earlier one. */
   readRateOnOrBefore(tx: Tx, date: IsoDate): Promise<{ copPerUsdCentavos: number; validFrom: IsoDate } | null>;
   /** CAT-2 Q-fail: the stored entry of an `externalKey` (a plain read; the lease is the one writer). */

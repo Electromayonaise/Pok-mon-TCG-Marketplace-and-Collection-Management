@@ -17,7 +17,25 @@ describe('loadConfig', () => {
       ipHmacKey: valid.IP_HMAC_KEY,
       jobsSecret: valid.JOBS_SECRET,
       pgPoolMax: 2,
+      catalogSource: null,
+      fxSource: null,
     });
+  });
+
+  it('reads the real catalog and TRM sources (decision log Impl-2 #51)', () => {
+    const config = loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'pokemontcg', TEZG_CATALOG_SETS: ' sv3pt5, sv8 ,sv3pt5', TEZG_FX_SOURCE: 'datos-gov' });
+    expect(config.catalogSource).toEqual({ kind: 'pokemontcg', setIds: ['sv3pt5', 'sv8'], apiKey: null });
+    expect(config.fxSource).toEqual({ kind: 'datos-gov', appToken: null });
+    expect(loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'pokemontcg', TEZG_CATALOG_SETS: 'sv1', POKEMONTCG_API_KEY: 'k' }).catalogSource?.apiKey).toBe('k');
+    // docker compose passes an unset ${VAR:-} as "": blank is unset.
+    expect(loadConfig({ ...valid, TEZG_CATALOG_SOURCE: '', TEZG_CATALOG_SETS: '', POKEMONTCG_API_KEY: '', TEZG_FX_SOURCE: '', DATOS_GOV_APP_TOKEN: '' })).toMatchObject({ catalogSource: null, fxSource: null });
+  });
+
+  it('refuses a catalog source without sets, an unknown source and a malformed set list', () => {
+    expect(() => loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'pokemontcg' })).toThrow(/TEZG_CATALOG_SETS/);
+    expect(() => loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'pricecharting', TEZG_CATALOG_SETS: 'sv1' })).toThrow(/TEZG_CATALOG_SOURCE/);
+    expect(() => loadConfig({ ...valid, TEZG_FX_SOURCE: 'banrep' })).toThrow(/TEZG_FX_SOURCE/);
+    expect(() => loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'pokemontcg', TEZG_CATALOG_SETS: 'sv1;drop' })).toThrow(/TEZG_CATALOG_SETS/);
   });
 
   it('names every missing or malformed variable in one error', () => {
