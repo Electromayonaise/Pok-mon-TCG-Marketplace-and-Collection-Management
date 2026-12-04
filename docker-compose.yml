@@ -2,13 +2,16 @@
 # http://localhost:<TEZG_PROD_PORT>. The port, the public URL and the secrets come from the root .env, which
 # `npm run prod` creates from .env.example, with generated secrets, on first run.
 #
-# Postgres, the backend and the frontend, in the deployment topology of frontend/docs/FRONTEND_PLAN.md §4 (BE-4): the
+# Postgres, the backend and the frontend, in the deployment topology of the frontend's docs/FRONTEND_PLAN.md §4 (BE-4): the
 # browser talks only to the frontend origin, which serves the app and proxies /api/* to the backend, so cookies are
 # first-party and there is no CORS. The backend's BETTER_AUTH_URL is therefore the frontend's origin.
 #
 # Postgres runs on tmpfs, as in backend/docker-compose.yml: a restart starts from an empty database. The backend's own
 # compose file (backend/docker-compose.yml) still serves the API alone on port 3000; this one uses its own project name
 # and no host port for the database or the backend, so the two never collide.
+#
+# The frontend image is built from its own repository's clone: TEZG_FRONTEND_DIR in .env, by default ../tezg-frontend
+# next to this repository (`npm run prod` clones it there on first run).
 name: tezg-stack
 
 services:
@@ -48,7 +51,7 @@ services:
       start_period: 10s
 
   frontend:
-    build: ./frontend
+    build: ${TEZG_FRONTEND_DIR:-../tezg-frontend}
     depends_on:
       backend:
         condition: service_healthy

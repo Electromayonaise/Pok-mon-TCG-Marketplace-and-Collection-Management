@@ -1,4 +1,4 @@
-# Root ignores. Each app has its own: backend/.gitignore, and frontend/.gitignore once it is scaffolded.
+# Root ignores. The backend has its own backend/.gitignore; the frontend is its own repository.
 # Course statements are kept out of version control (anchored to the root).
 /task*
 .playwright-mcp/

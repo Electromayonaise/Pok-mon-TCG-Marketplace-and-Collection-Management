@@ -60,7 +60,7 @@ Colombian Pokémon TCG collectors, buyers, individual sellers, and small busines
 
 ## Running TEZG
 
-This is the backend of TEZG. It lives in `backend/`; the repository root has the general [README](../README.md) and the frontend is planned in [`frontend/`](../frontend/README.md). Run every command from `backend/` unless a step says otherwise.
+This is the backend of TEZG. It lives in `backend/`; the repository root has the general [README](../README.md) and the frontend is its own repository, [tezg-frontend](https://github.com/Electromayonaise/tezg-frontend). Run every command from `backend/` unless a step says otherwise.
 
 ### Prerequisites
 
@@ -169,7 +169,7 @@ The pages that need a session (`/coleccion`, `/mensajes`) send you to `/ingresar
 
 ### The demo marketplace (`npm run seed:demo`)
 
-For trying every feature by hand, especially from the [frontend](../frontend/README.md), there is a richer seed: an account for every role and a marketplace in every state.
+For trying every feature by hand, especially from the [frontend](https://github.com/Electromayonaise/tezg-frontend), there is a richer seed: an account for every role and a marketplace in every state.
 
 ```bash
 npm run db:up
