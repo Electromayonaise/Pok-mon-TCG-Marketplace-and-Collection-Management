@@ -1,0 +1,119 @@
+# Frontend quality gate (frontend/docs/FRONTEND_PLAN.md §11). On every change under frontend/ or backend/ (the
+# journeys run against the backend), `gate` runs `npm run gate` from frontend/:
+#   typecheck, lint (jsx-a11y and the import-boundary rule) and the rule's own tests, the dependency gate,
+#   contract freshness (frontend/contract/openapi.yaml equals the backend's generated file, and the types
+#   generated from it are current), procedure coverage, the unit and component tests, the production build and
+#   the bundle budget.
+# Then `e2e` runs every Playwright journey (frontend/e2e/) against the real backend: Postgres as a service, the demo
+# marketplace seeded with `npm run seed:demo`, the backend on `next dev` with the BE-2 development adapters (they are
+# refused under `next start`, which runs in production mode), and the frontend's Vite server proxying /api/*.
+name: frontend-quality-gate
+
+on:
+  push:
+    branches: [main, 'frontend-*']
+    paths:
+      - 'frontend/**'
+      - 'backend/**'
+      - '.github/workflows/frontend-quality-gate.yml'
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'backend/**'
+      - '.github/workflows/frontend-quality-gate.yml'
+
+concurrency:
+  group: frontend-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            frontend/tools/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run gate
+
+  e2e:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16.6
+        env:
+          POSTGRES_USER: tezg
+          POSTGRES_PASSWORD: tezg
+          POSTGRES_DB: tezg
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U tezg -d tezg"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      BETTER_AUTH_SECRET: ci-frontend-e2e-secret-not-for-any-deployed-environment
+      BETTER_AUTH_URL: http://localhost:5173
+      IP_HMAC_KEY: ci-frontend-e2e-ip-hmac-key-not-for-any-deployed-environment
+      JOBS_SECRET: ci-frontend-e2e-jobs-secret-not-for-any-deployed-environment
+      TEZG_PG_POOL_MAX: "10"
+      TEZG_DEV_ADAPTERS: "1"
+      TEZG_BACKEND_URL: http://localhost:4000
+    steps:
+      - uses: actions/checkout@v4
+      - name: "The Postgres service's host port (picked by the runner, as in impl2-quality-gate)"
+        run: |
+          port="$(docker port ${{ job.services.postgres.id }} 5432/tcp | head -n 1 | sed 's/.*://')"
+          test -n "$port"
+          echo "DATABASE_URL=postgresql://tezg:tezg@127.0.0.1:$port/tezg_demo" >> "$GITHUB_ENV"
+          echo "TEZG_PG_PORT=$port" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            frontend/tools/package-lock.json
+      - name: Backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Seed the demo marketplace
+        working-directory: backend
+        run: npm run seed:demo
+      - name: Start the backend with the development adapters
+        working-directory: backend
+        run: |
+          nohup npx next dev --port 4000 > ../backend-dev.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://localhost:4000/api/health/ready && break; sleep 2; done
+          curl -sf http://localhost:4000/api/health/ready
+      - name: Frontend dependencies and Chromium
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Playwright journeys (both looks, axe on every screen)
+        working-directory: frontend
+        run: npx playwright test
+      - name: Upload the report, traces and backend log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-playwright
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+            backend-dev.log
+          if-no-files-found: ignore

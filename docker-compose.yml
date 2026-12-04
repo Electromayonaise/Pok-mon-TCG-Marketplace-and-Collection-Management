@@ -1,0 +1,61 @@
+# The whole of TEZG on one machine: `npm run prod` from the repository root (or `docker compose up --build`), then open
+# http://localhost:<TEZG_PROD_PORT>. The port, the public URL and the secrets come from the root .env, which
+# `npm run prod` creates from .env.example, with generated secrets, on first run.
+#
+# Postgres, the backend and the frontend, in the deployment topology of frontend/docs/FRONTEND_PLAN.md §4 (BE-4): the
+# browser talks only to the frontend origin, which serves the app and proxies /api/* to the backend, so cookies are
+# first-party and there is no CORS. The backend's BETTER_AUTH_URL is therefore the frontend's origin.
+#
+# Postgres runs on tmpfs, as in backend/docker-compose.yml: a restart starts from an empty database. The backend's own
+# compose file (backend/docker-compose.yml) still serves the API alone on port 3000; this one uses its own project name
+# and no host port for the database or the backend, so the two never collide.
+name: tezg-stack
+
+services:
+  postgres:
+    image: postgres:16.6
+    environment:
+      POSTGRES_USER: tezg
+      POSTGRES_PASSWORD: tezg
+      POSTGRES_DB: tezg
+    command: ["postgres", "-c", "max_connections=200", "-c", "fsync=off", "-c", "full_page_writes=off"]
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tezg -d tezg"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://tezg:tezg@postgres:5432/tezg_dev
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set it in .env (npm run prod generates it)}
+      # The origin the browser uses: the frontend's, not the backend's (BE-4).
+      BETTER_AUTH_URL: ${TEZG_PUBLIC_URL:-http://localhost:${TEZG_PROD_PORT:-8080}}
+      IP_HMAC_KEY: ${IP_HMAC_KEY:?set it in .env (npm run prod generates it)}
+      JOBS_SECRET: ${JOBS_SECRET:?set it in .env (npm run prod generates it)}
+      TEZG_PG_POOL_MAX: "10"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${TEZG_PROD_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
