@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="backend/assets/logo/tezg-wordmark.svg" height="120" alt="TEZG" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="backend/assets/brand/tezg-wordmark-spectrum.svg" />
+  <img src="backend/assets/brand/tezg-wordmark.svg" height="72" alt="TEZG" />
+</picture>
 
 <sub><b>TCG — but EZ</b> · Collection Tracker + Local Marketplace for Colombia</sub>
 

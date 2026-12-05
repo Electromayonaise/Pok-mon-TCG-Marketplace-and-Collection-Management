@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 14 380 72" role="img" aria-label="TEZG"><title>TEZG</title>
+  <path d="M0 23H84M42 23V86" stroke="#F5F2FA" stroke-width="18" fill="none"/>
+  <path d="M100 23H180" stroke="#B69CFF" stroke-width="18"/>
+  <path d="M100 50H168" stroke="#FF5CA8" stroke-width="18"/>
+  <path d="M100 77H180" stroke="#36E2CF" stroke-width="18"/>
+  <polygon points="196,14 280,14 280,32 228,68 280,68 280,86 196,86 196,68 248,32 196,32" fill="#F5F2FA"/>
+  <path d="M371 23H321A16 16 0 0 0 305 39V61A16 16 0 0 0 321 77H355A16 16 0 0 0 371 61V50H340" stroke="#F5F2FA" stroke-width="18" fill="none"/>
+</svg>
