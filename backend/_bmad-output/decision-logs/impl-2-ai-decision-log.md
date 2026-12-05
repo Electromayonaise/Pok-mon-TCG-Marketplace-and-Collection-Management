@@ -1632,16 +1632,18 @@
   - **The palette was checked with the dataviz validator.** The light pair is #5B2BE0 and #008C7E. The brand teal #0B6E61 failed the chroma floor and was replaced. The dark and CRT pair is #9C81F7 and #16B09B, at OKLCH lightness 0.68. The brand colours were too dark for the dark band, so these were generated for it. All pass on their surfaces. Cardmarket's line is also dashed, so the two platforms are not told apart by colour alone.
   - **The window is kept whole even when the history is short.** A card with two days of prices shows a 30-day axis with bars only at the right end, and the summary below the chart already says there was no price at the start of the window. Stretching two days across the whole width would misread the chosen window.
   - **The focus ring is drawn inside the plot,** because the chart box clips anything outside it.
+  - **A window with no drawable period draws no chart,** as a card with no prices does. An automated security review after the commit found that if every price fell after the window's last period (a price stamped just after the requested end), the chart would read a period past the end and fail the whole card page.
 - **Evidence:**
-  - `PriceHistoryChart.test.tsx`, 7 tests:
+  - `PriceHistoryChart.test.tsx`, 8 tests:
     - the period by window length;
     - day periods with a late-night Bogotá observation, the held price and the average;
     - weeks from Monday and 13 months for a year;
     - round ticks;
     - the description, key and table;
     - the slider's value text with focus, Home, the arrows and blur;
-    - one platform without an average.
-  - `npm run gate` in tezg-frontend (exit 0): 12 files, 90 tests; bundle 130.9 KB of 170 KB.
+    - one platform without an average;
+    - prices that all fall after the window draw nothing.
+  - `npm run gate` in tezg-frontend (exit 0): 12 files, 91 tests; bundle 130.9 KB of 170 KB.
   - **Screenshots on localhost:5173,** of Jellicent ex #168 with both platforms, in the classic light and CRT looks. A switch through classic light, CRT, classic dark and back moved the plot's start with the label width (59, 78 and 61 px), leaving 3 to 5 px from the edge.
 - **Artifact changed (tezg-frontend):** `src/ui/patterns/PriceHistoryChart.tsx` and its new test, `patterns.module.css`, `src/theme/tokens.css` and `src/features/catalog/CardDetailPage.tsx`.
 - **Decided by:** Martín, on behalf of both.
