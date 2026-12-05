@@ -1613,3 +1613,35 @@
   - The catalog suite: 12 files, 153 tests. `tsc` and `eslint`. `npm run test:ci`.
 - **Artifact changed:** `catalog/infra/tcgdex.ts`, `catalog/application/cat.v2.ts` and their tests.
 - **Decided by:** Mateo Rubio, on behalf of both.
+
+### 66. The price history is bars and lines by period on one peso axis, the way PriceCharting draws it (feature)
+
+- **Phase:** implementation, after #65, in tezg-frontend. Martín said the chart did not render well: "la idea es que haya barras y líneas". This replaces the step line of #63.
+- **Persona/Skill:** main agent, with the dataviz skill.
+- **AI output (summary):**
+  - **Periods.** The window is cut into calendar periods in Bogotá time (UTC−5, no daylight saving): days over 30 days, Monday-led weeks over 90, months over a year. Each platform's value for a period is its last price before the period closes, held from the previous period when there is no new observation, and empty before its first one.
+  - **Bars are the average of the platforms** that have a price in that period. Each platform is a line through the same periods: TCGplayer solid in `--chart-1`, Cardmarket dashed in `--chart-2`. A platform keeps its colour slot whichever others are drawn.
+  - **One y axis in pesos, from zero,** with round steps (1, 2, 2.5 or 5 times a power of ten) and grid lines. Dates run along the x axis.
+  - **The y labels are measured, not estimated.** The plot starts after the widest label as drawn (`getBBox`), measured again when the page changes look, because the CRT mono is wider than the classic face and cut off the "$" of the top label.
+  - **Hover and keyboard.** Hovering shows a crosshair, the points and a tooltip with each platform's value and the average. The plot is a slider over the periods: focusing it picks the last period, the arrows, Home and End move it, and its value text reads that period's figures.
+  - **Accessible description.** The slider describes the chart in one sentence: the window, the period, what the bars mean and each platform's first and last price. "Ver como tabla" still lists every observation. The key under the chart gives each platform's latest price and what the bars mean.
+  - **Every look draws the same SVG.** CRT adds a glow to the lines, which the effects switch turns off. The block-character chart of #63 is gone.
+  - **Chart tokens** in `tokens.css`: `--chart-1`, `--chart-2`, `--chart-bar` and `--chart-bar-active` for the classic light, classic dark and CRT looks.
+- **Agent default:**
+  - **Average bars, not volume bars.** PriceCharting's bars are sales volume, and we have no volume. Bars for each platform side by side would double the marks without adding anything the lines don't already show. The average puts both platforms in one figure on the same axis, so no second scale is needed.
+  - **The palette was checked with the dataviz validator.** The light pair is #5B2BE0 and #008C7E. The brand teal #0B6E61 failed the chroma floor and was replaced. The dark and CRT pair is #9C81F7 and #16B09B, at OKLCH lightness 0.68. The brand colours were too dark for the dark band, so these were generated for it. All pass on their surfaces. Cardmarket's line is also dashed, so the two platforms are not told apart by colour alone.
+  - **The window is kept whole even when the history is short.** A card with two days of prices shows a 30-day axis with bars only at the right end, and the summary below the chart already says there was no price at the start of the window. Stretching two days across the whole width would misread the chosen window.
+  - **The focus ring is drawn inside the plot,** because the chart box clips anything outside it.
+- **Evidence:**
+  - `PriceHistoryChart.test.tsx`, 7 tests:
+    - the period by window length;
+    - day periods with a late-night Bogotá observation, the held price and the average;
+    - weeks from Monday and 13 months for a year;
+    - round ticks;
+    - the description, key and table;
+    - the slider's value text with focus, Home, the arrows and blur;
+    - one platform without an average.
+  - `npm run gate` in tezg-frontend (exit 0): 12 files, 90 tests; bundle 130.9 KB of 170 KB.
+  - **Screenshots on localhost:5173,** of Jellicent ex #168 with both platforms, in the classic light and CRT looks. A switch through classic light, CRT, classic dark and back moved the plot's start with the label width (59, 78 and 61 px), leaving 3 to 5 px from the edge.
+- **Artifact changed (tezg-frontend):** `src/ui/patterns/PriceHistoryChart.tsx` and its new test, `patterns.module.css`, `src/theme/tokens.css` and `src/features/catalog/CardDetailPage.tsx`.
+- **Decided by:** Martín, on behalf of both.
