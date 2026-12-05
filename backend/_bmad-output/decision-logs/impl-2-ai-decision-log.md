@@ -1124,3 +1124,63 @@
 - **Evidence:** `tcgdex.test.ts` (10 tests against a fake TCGdex: codes, species names, price order, run order, batching, caching and its TTL, filters, missing records, retries), new cases in `cat-domain.test.ts` and `config.test.ts`, migration 004 applied by the unit-test template database, `npm run test:ci`, `npm run seed:demo`, and a real load in development over the demo database. That load was checked in Postgres and through `catalog.browse`: no duplicate sets, only the two sealed products left with `demo-` keys, the `language` filter returning each language, and a search for "charizard" finding the Japanese リザードンex.
 - **Artifact changed:** `catalog/infra/tcgdex.ts`, `tcgdex.test.ts`, `pokedex.ts` (new); `catalog/domain/cat.ts`, `dto/cat.v2.dto.ts`, `ports/cat.v2.ts`, `application/cat.v2.ts`, `application/cat.v2-feed.test.ts`, `infra/pg.ts`, `infra/pokemontcg.ts`, `cat-domain.test.ts`; `shared-kernel/config.ts`, `config.test.ts`, `external.ts`; `app/_server/runtime.ts`; `schemas/004_catalog_language.sql` (new), `openapi.yaml`, `inputs.generated.ts`, `prisma/schema.prisma`; `test-support/demo/catalog.ts`, `demo-seed.ts`, `assets/dev/catalog-feed.json`; `.env.example`, `backend/.env.example`, `docker-compose.yml`, `render.yaml`, `docs/DEPLOY.md`.
 - **Decided by:** Mateo, on behalf of both.
+
+### 54. Phase 1b: Cardmarket prices converted through the ECB rate and the TRM, a daily `catalog-refresh` job with retries, and images that never fall back across a language that prints differently (feature)
+
+- **Phase:** implementation, after #53. Before the frontend work (Phase 2), the pair asked to settle three things:
+  - what happens to cards with no image, and to the Japanese ones in particular. Martín: a Japanese card shows the Japanese printing or nothing, because it often looks different from the English one;
+  - Spanish and Japanese prices;
+  - how prices stay current without an admin starting each load.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **Cardmarket's price beside TCGplayer's.** TCGdex returns Cardmarket's euro prices next to TCGplayer's dollars.
+    - `cardmarketPriceOf` picks the first positive figure in the order `trend`, `avg30`, `avg` and their `-holo` variants, and skips a block quoted in another currency.
+    - The observation keeps the instant each platform writes in `updated` (`observedInstant`), capped at the load's now, since the domain refuses a future observation. A bare date reads as noon in Bogotá (17:00 UTC). An earlier draft cut the instant to midnight UTC: the card page then showed "3 dic" for a Cardmarket update on the evening of 4 December, and the price converted at the previous day's ECB rate.
+    - Every language carries the figure: English and Spanish from the English record, Japanese from its own record. TCGdex's Spanish endpoint repeats the English numbers (#53), so a Spanish card's Cardmarket price is the price across all languages. The client labels it "todos los idiomas" (Phase 2).
+    - That gives the Japanese cards a price of their own and the English cards a second platform.
+  - **EUR → USD → COP, with both rates kept.**
+    - Migration `005_catalog_cardmarket.sql` adds `EurUsdRate`: the ECB's reference rate, one immutable row per business day, stored in millionths.
+    - `ReferencePriceObservation` gains `eurCents`, `usdPerEurMicros` and `eurRateDate`. A check requires all three or none, and a euro price must carry its derived USD.
+    - A euro price converts at the ECB rate of its date, or the latest earlier one for weekends and holidays (`usdFromEur`, integer arithmetic). The TRM then converts it like any USD price (AD-CAT-2 rule 1), so the COP figure is always explainable.
+    - Without either rate, the observation is deferred and counted in `deferredNoFx`, like a USD price without a TRM.
+    - `EcbRates` (`infra/ecb.ts`) reads the ECB's public 90-day XML file, which needs no key. It keeps each rate as the decimal text the file writes; `parseUsdPerEur` parses it once.
+  - **Headline price:** `latestObservations` and `priceHistory` prefer an observation not converted from euros. An English card's trend and valuation therefore keep following TCGplayer's dollars, and a card with only a Cardmarket price reads its converted figure.
+  - **`catalog-refresh`** is the fifth job route, `CAT-1.refresh` (bound to Story 4.1). It runs on the hourly `tick` and on `daily-morning`, after `trm-fetch`.
+    - With a live run, it continues that run.
+    - Otherwise it starts one, at most once per Bogotá day. It retries after a failed run, up to 3 runs a day, and stays idle once a run of the day has completed.
+    - Before starting, it stores the ECB rates. An ECB failure only defers the euro prices.
+    - Each call continues the run for up to 4 minutes, and stops early when a step makes no progress. `jobs-tick.yml` calls it up to 4 times while the run is unfinished; its timeout goes from 10 to 25 minutes.
+    - The job drives the run as the system actor: audits record `actorId` null and `actorKind` `system`. A run whose lease an admin holds answers `busy`.
+  - **Images:**
+    - A Spanish row without its own image takes the English one only for promos (set codes such as `SVP`) and energies, whose printing does not depend on the language.
+    - A Japanese row never falls back.
+    - A row arriving without an image no longer erases the stored one: a source's image can be missing for a day.
+- **Known limit, recommended follow-up (Japanese images):**
+  - The plan Martín approved was to copy the missing Japanese images from the official pokemon-card.com database: resized to WebP, stored in R2, read at one request per second.
+  - Before building it, the agent read the site's terms: 「このホームページに掲載された画像その他の内容の無断転載はお断りします」 ("Reproducing the images or other content on this site without permission is not allowed"). Copying them to our storage is that reproduction, so it was not built and is not worked around.
+  - Options for the pair:
+    - a designed placeholder with a link to the card on the official page;
+    - sellers' photos of their own cards;
+    - waiting for TCGdex to cover more sets;
+    - asking The Pokémon Company for permission, after legal review.
+  - The agent recommends the placeholder plus link now, with sellers' photos as the real image when a listing exists.
+- **Agent default:**
+  - The ECB rather than another EUR/USD source, because it is official, free and keyless.
+  - The direct USD observation as the headline when both exist, rather than an average of platforms.
+  - 3 attempts a day and a 4-minute call budget.
+- **Evidence:**
+  - `ecb.test.ts` (parsing, failures);
+  - `tcgdex.test.ts`: Cardmarket order and currency, euro fields per language, the Spanish promo and energy image fallback, and no fallback for Japanese;
+  - `cat-domain.test.ts`: conversion and validation;
+  - `cat.v2-refresh.test.ts` (new, 7 tests): conversion at the date's or an earlier ECB rate, deferral without a rate, the headline rule, image preservation, and `refreshCatalog`'s started, idle, retried, three-attempt cap, next day, continued, busy, ECB failure and no-progress cases;
+  - `sys_jobs` and fitness updated for the fifth job route;
+  - `npm run test:ci`, `npm run typecheck`, `gen:api:solu2 --check`; migration 005 applied in development.
+  - A real load in development (TCGdex and the ECB, 5 December 2026): `catalog-refresh` started, stored 65 ECB rates and reached row 11,500 within its 4-minute budget. The next call continued the run to `Completed` at 16,099 rows: 18 updated, 16,050 unchanged, 0 deferred for a missing rate. A third call answered `idle`. Spanish cards with a price went from 0 to 5,051 of 5,063, Japanese to 5,612 of 5,865, and 5,127 English cards carry a Cardmarket price. Rows without an image: 2,950 Japanese, 195 Spanish, 256 English.
+- **Artifact changed:**
+  - `catalog/infra/ecb.ts` and `ecb.test.ts` (new), `catalog/infra/tcgdex.ts`, `tcgdex.test.ts`;
+  - `catalog/domain/cat.ts`, `cat-domain.test.ts`, `dto/cat.v2.dto.ts`, `ports/cat.v2.ts`, `application/cat.v2.ts`, `application/cat.v2-refresh.test.ts` (new), `infra/pg.ts`;
+  - `shared-kernel/external.ts`; `server/composition.ts`, `server/jobs.ts`; `app/_server/runtime.ts`, `dev-adapters.ts`;
+  - `schemas/005_catalog_cardmarket.sql` (new), `dto.ts`, `openapi.yaml`, `operations.json`, `prisma/schema.prisma`;
+  - `epics.source.mjs`, `epics.md`; `sys_jobs.test.ts`, `sys_fitness.test.ts`;
+  - `.github/workflows/jobs-tick.yml`, `docs/DEPLOY.md`.
+- **Decided by:** Martín, on behalf of both.

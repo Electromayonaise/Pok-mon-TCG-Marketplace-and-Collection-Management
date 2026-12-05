@@ -27,7 +27,7 @@ Each module epic holds 3–6 stories. One is a dedicated **MEC** story, which ow
 
 Event subscribers never depend on their publisher's story. Payloads are shared-kernel types (AD-9), and each subscriber's tests deliver the event directly. The one subscriber whose publisher comes later, `listings`' commission projection (Story 5.5 ← Epic 8), is fail-closed until events arrive (AD-INV-3 rule 3).
 
-**Totals:** 13 epics and 72 stories. They bind 149 registry operations and 430 test ids, each to exactly one story, and trace 96/96 PRD FRs.
+**Totals:** 13 epics and 72 stories. They bind 150 registry operations and 430 test ids, each to exactly one story, and trace 96/96 PRD FRs.
 
 ### Story format
 
@@ -642,12 +642,12 @@ Ingest the card catalog with stable ids and serve reference prices that are alwa
 
 - **Kind:** Core
 - **Description:** As an admin, I want to run the catalog feed with one live run at a time, so that ingestion never runs twice in parallel.
-- **Contracts:** `CAT-1` startFeedRun, `CAT-2.ingress` continueFeedRun, `CAT-1.runs` listFeedRuns
+- **Contracts:** `CAT-1` startFeedRun, `CAT-2.ingress` continueFeedRun, `CAT-1.runs` listFeedRuns, `CAT-1.refresh` refreshCatalog
 - **Depends on:** Story 1.2
 - **Traceability:** FR-CAT-2, FR-CAT-3, FR-CAT-4 · NFR-CAT-2 · UI 2.3
 - **Binding invariants:** AD-CAT-1 — Resumable leased ingestion (Partial unique `Running`; lease token); also cited by its clauses: AD-1, AD-7, AD-8
-- **Files:** `src/modules/catalog/application/cat.v2.ts` (`CatServiceV2.startFeedRun`, `CatServiceV2.continueFeedRun`, `CatServiceV2.listFeedRuns`), `src/modules/catalog/ports/cat.v2.ts` (`CatRepository`), `src/modules/catalog/domain/cat.ts`, `src/modules/catalog/infra/pg.ts`
-- **Schema/DTO:** tables `"BundleComponent"`, `"CatalogEntry"`, `"CatalogEntryRevision"`, `"CatalogSet"`, `"CollectionEntry"`, `"FeedIngestionRun"`, `"Listing"`, `"QuarantinedFeedRow"`, `"TradeOffer"`; DTOs `StartFeedRunRequest` → `StartFeedRunResponse`, `ContinueFeedRunRequest` → `ContinueFeedRunResponse`, `ListFeedRunsRequest` → `ListFeedRunsResponse`
+- **Files:** `src/modules/catalog/application/cat.v2.ts` (`CatServiceV2.startFeedRun`, `CatServiceV2.continueFeedRun`, `CatServiceV2.listFeedRuns`, `CatServiceV2.refreshCatalog`), `src/modules/catalog/ports/cat.v2.ts` (`CatRepository`), `src/modules/catalog/domain/cat.ts`, `src/modules/catalog/infra/pg.ts`
+- **Schema/DTO:** tables `"BundleComponent"`, `"CatalogEntry"`, `"CatalogEntryRevision"`, `"CatalogSet"`, `"CollectionEntry"`, `"FeedIngestionRun"`, `"Listing"`, `"QuarantinedFeedRow"`, `"TradeOffer"`; DTOs `StartFeedRunRequest` → `StartFeedRunResponse`, `ContinueFeedRunRequest` → `ContinueFeedRunResponse`, `ListFeedRunsRequest` → `ListFeedRunsResponse`, `RefreshCatalogRequest` → `RefreshCatalogResponse`
 - **ATDD path:** `_bmad-output/test-artifacts/atdd/cat_contracts.test.ts` › `[CAT-1.Q1]`, `[CAT-1.Q2]`, `[CAT-1.I1]`, `[CAT-2.ingress.h]`, `[CAT-1.runs.h]`
 - **Gherkin:**
   - **Scenario (happy) — Given:** no run is live. **When:** an admin starts a run and continues it over the fixture file. **Then:** one Running row at now, then Completed with its counters, listed newest first, with one audit row.

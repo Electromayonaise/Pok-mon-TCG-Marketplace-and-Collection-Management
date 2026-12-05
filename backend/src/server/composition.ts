@@ -15,7 +15,7 @@ import { AdminEventsServiceV2 } from '../shared-kernel/admin-events.js';
 import { OutboxDispatcherV2, type DeliveryHandler, type SubscriberName } from '../shared-kernel/dispatcher.js';
 import { NotImplementedError, UnexpectedError } from '../shared-kernel/errors.js';
 import type { EventPayloads } from '../shared-kernel/events.js';
-import type { CardRecognizer, CatalogFeedSource, FxRateSource, MalwareScanner, ObjectStorage } from '../shared-kernel/external.js';
+import type { CardRecognizer, CatalogFeedSource, EurRateSource, FxRateSource, MalwareScanner, ObjectStorage } from '../shared-kernel/external.js';
 import { CuidIds } from '../shared-kernel/infra/cuid-ids.js';
 import { PgAdminEventsRepository } from '../shared-kernel/infra/pg-admin-events.js';
 import { PgAuditLog } from '../shared-kernel/infra/pg-audit.js';
@@ -138,6 +138,8 @@ export interface AppDeps {
   scanner?: MalwareScanner;
   feed?: CatalogFeedSource;
   fx?: FxRateSource;
+  /** Decision log Impl-2 #54: the ECB's EUR/USD rates for Cardmarket's euro prices. Without it those prices wait (deferredNoFx). */
+  eurFx?: EurRateSource;
   /** Scan to list (decision log Impl-2 #49): the card model. Absent until one is trained and deployed: scans then name no card. */
   recognizer?: CardRecognizer;
   /** S-7: the key of the caller IP's HMAC; without one no request names an IP, so MSG-2's per-IP limit is skipped. */
@@ -288,7 +290,7 @@ function resolvers(s: { idn: IdnServiceV2; ver: VerServiceV2; cat: CatServiceV2;
 export const WIRED_PROCEDURES: readonly string[] = Object.keys(resolvers({} as Parameters<typeof resolvers>[0]));
 
 export function compose({
-  pool, clock, sessions, handlers = {}, storage = UNWIRED_STORAGE, scanner = UNWIRED_SCANNER, feed = UNWIRED_FEED, fx = UNWIRED_FX, recognizer, ipHmacKey, jobsSecret, log, auth,
+  pool, clock, sessions, handlers = {}, storage = UNWIRED_STORAGE, scanner = UNWIRED_SCANNER, feed = UNWIRED_FEED, fx = UNWIRED_FX, eurFx, recognizer, ipHmacKey, jobsSecret, log, auth,
 }: AppDeps) {
   const ids = new CuidIds();
   const transactions = new PgTransactionRunner(pool);
@@ -298,7 +300,7 @@ export function compose({
   const repo = oneRepository(new PgAdminEventsRepository(), new PgIdnRepository(), new PgVerRepository(), new PgLegalIdentityRepository(), new PgCatRepository(), new PgInvRepository(), new PgDscRepository(), new PgContactRepository(), new PgOrdRepository(), new PgComRepository(), new PgMsgRepository(), new PgTrdRepository(), new PgColRepository(), new PgValRepository(), new PgRepRepository());
   const idn = new IdnServiceV2({ repo, transactions, clock, ids, outbox, audit });
   const ver = new VerServiceV2({ repo, transactions, clock, ids, outbox, audit, storage, scanner });
-  const cat = new CatServiceV2({ repo, transactions, clock, ids, outbox, audit, feed, fx });
+  const cat = new CatServiceV2({ repo, transactions, clock, ids, outbox, audit, feed, fx, ...(eurFx ? { eurFx } : {}) });
   const inv = new InvServiceV2({ repo, transactions, clock, ids, outbox, audit, storage, scanner, ...(recognizer ? { recognizer } : {}), catalog: cat, identity: idn });
   const dsc = new DscServiceV2({ repo, transactions, clock, ids, outbox, audit, catalog: cat, identity: idn });
   const ord = new OrdServiceV2({ repo, transactions, clock, ids, outbox, audit, storage, scanner, listings: inv, identity: ver });
@@ -338,9 +340,11 @@ export function compose({
   });
   const dispatcher = new OutboxDispatcherV2({ transactions, clock }, { collections: collectionsHandler(col), listings: listingsHandler(inv), commission: commissionHandler(com), ...handlers });
   const adminEvents = new AdminEventsServiceV2({ repo, transactions, clock, ids, outbox, audit, dispatcher });
-  // The four job routes (Story 1.6, ARCH §13). `commission-reconcile` single-flights inside COM-3 (P2).
+  // The five job routes (Story 1.6, ARCH §13; catalog-refresh: decision log Impl-2 #54). `commission-reconcile` single-flights inside COM-3 (P2).
   const work: Record<JobName, JobWork> = {
     'trm-fetch': { singleFlight: 'runner', triggers: ['tick', 'daily-morning'], run: async (trigger) => ({ skipped: false, result: await cat.fetchTrm({ trigger: trigger === 'daily-morning' ? 'daily-morning' : 'tick' }) }) },
+    // The daily catalog load: started once a Bogotá day, continued tick after tick, retried after a failure.
+    'catalog-refresh': { singleFlight: 'runner', triggers: ['tick', 'daily-morning'], run: async (trigger) => ({ skipped: false, result: await cat.refreshCatalog({ trigger: trigger === 'daily-morning' ? 'daily-morning' : 'tick' }) }) },
     'expiry-materialize': {
       singleFlight: 'runner', triggers: JOB_TRIGGERS,
       run: async (trigger) => ({ skipped: false, result: { orders: await ord.expireDueOrders({ scope: 'all', trigger }), offers: await trd.expireDueOffers({ trigger }) } }),

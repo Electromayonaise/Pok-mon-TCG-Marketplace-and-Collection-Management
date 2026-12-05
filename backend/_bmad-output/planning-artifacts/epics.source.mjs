@@ -221,7 +221,7 @@ export default {
         {
           title: 'Start and continue a catalog feed run', kind: 'Core',
           as: 'As an admin, I want to run the catalog feed with one live run at a time, so that ingestion never runs twice in parallel.',
-          ops: ['CAT-1', 'CAT-2.ingress', 'CAT-1.runs'], tests: ['CAT-1.Q1', 'CAT-1.Q2', 'CAT-1.I1', 'CAT-2.ingress.h', 'CAT-1.runs.h'], depends: ['1.2'],
+          ops: ['CAT-1', 'CAT-2.ingress', 'CAT-1.runs', 'CAT-1.refresh'], tests: ['CAT-1.Q1', 'CAT-1.Q2', 'CAT-1.I1', 'CAT-2.ingress.h', 'CAT-1.runs.h'], depends: ['1.2'],
           happy: ['no run is live.', 'an admin starts a run and continues it over the fixture file.', 'one Running row at now, then Completed with its counters, listed newest first, with one audit row.'],
           failure: ['50 starts arrive at once, and another run was abandoned more than 24 h ago.', 'the starts run.', 'exactly one Running run remains, and the abandoned run is failed so the new one can start.'],
         },

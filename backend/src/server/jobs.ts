@@ -14,7 +14,7 @@ import type { Logger } from '../shared-kernel/regulated.js';
 import { toErrorBody } from './trpc/errors.js';
 
 /** The job routes of the registry (`operations.json` ingress, kind `job`). */
-export const JOB_NAMES = ['trm-fetch', 'expiry-materialize', 'commission-reconcile', 'outbox-sweep'] as const;
+export const JOB_NAMES = ['trm-fetch', 'catalog-refresh', 'expiry-materialize', 'commission-reconcile', 'outbox-sweep'] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 export type { JobTrigger };
 

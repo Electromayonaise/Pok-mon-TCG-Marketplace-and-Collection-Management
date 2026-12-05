@@ -13049,6 +13049,20 @@ paths:
           description: "The run finished, or was skipped because another run holds the lock."
         "401":
           description: "Missing or wrong JOBS_SECRET bearer; no JobRun row is written (S-9)."
+  "/api/jobs/catalog-refresh":
+    post:
+      operationId: "job_catalog_refresh"
+      summary: "CAT-1.refresh refreshCatalog (contracts.md §3)"
+      description: "Scheduled entry point (ARCHITECTURE §4). Idempotent and single-flight under `job:<name>` (AD-SYS-4 rule 7); writes one JobRun row."
+      tags:
+        - "jobs"
+      security:
+        - jobsSecret: []
+      responses:
+        "200":
+          description: "The run finished, or was skipped because another run holds the lock."
+        "401":
+          description: "Missing or wrong JOBS_SECRET bearer; no JobRun row is written (S-9)."
   "/api/jobs/expiry-materialize":
     post:
       operationId: "job_expiry_materialize"

@@ -110,6 +110,23 @@ export interface BrowseCatalogResponse {
   facets: { name: string; values: { value: string; count: number }[] }[];
 }
 
+// CAT-1.refresh (decision log Impl-2 #54): the scheduled catalog refresh
+export interface RefreshCatalogRequest { trigger: 'tick' | 'daily-morning' }
+/**
+ * `started`: today's first run; `retried`: a new run after today's failed ones; `continued`: the live run advanced; `busy`:
+ * another caller holds the live run's lease; `idle`: today's run completed, or today's attempts ran out. `done` is false
+ * while the run it touched is still Running, so the scheduler calls again. `eurRatesStored` counts the ECB rates stored
+ * by this call, null when it did not read the ECB or the ECB failed.
+ */
+export interface RefreshCatalogResponse {
+  action: 'started' | 'retried' | 'continued' | 'busy' | 'idle';
+  runId: CuidId | null;
+  status: 'Running' | 'Completed' | 'Failed' | null;
+  cursor: number | null;
+  done: boolean;
+  eurRatesStored: number | null;
+}
+
 // S-FR-CAT-8 TRM
 export interface FetchTrmRequest { trigger: 'tick' | 'daily-morning' | 'admin' }
 /** `circuitOpen` (Story 4.6): the breaker short-circuited the call; no source call, nothing written, the last stored rate stays in use. */

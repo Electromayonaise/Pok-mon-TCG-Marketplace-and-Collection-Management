@@ -54,6 +54,14 @@ export interface FxRateSource {
 }
 
 /**
+ * The European Central Bank's EUR/USD reference rates (decision log Impl-2 #54): the business days of about the last
+ * 90 days, each as the ECB writes it ("1.0823" USD per EUR), so the rate stays a decimal string until it is parsed once.
+ */
+export interface EurRateSource {
+  getRecentRates(): Promise<{ sourceName: string; rates: { rateDate: IsoDate; usdPerEur: string }[] }>;
+}
+
+/**
  * AD-IDN-3 (Story 2.6, decision log Impl-2 #11): Better Auth's verification email. The address is the
  * account's own; the URL carries the one-time token, so neither is ever logged.
  */

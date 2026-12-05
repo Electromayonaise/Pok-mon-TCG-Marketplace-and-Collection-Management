@@ -99,6 +99,8 @@ export interface ObservationRow {
   copDerivation: CopDerivation;
   fxRateDate: IsoDate | null;
   runId: CuidId;
+  /** Decision log Impl-2 #54: a price read in euros keeps its euros and the ECB rate (and date) that made `usdCents`. */
+  eur?: { eurCents: number; usdPerEurMicros: number; rateDate: IsoDate } | null;
 }
 
 /**
@@ -137,6 +139,10 @@ export interface CatRepository {
   upsertSet(tx: Tx, newId: CuidId, set: FeedSourceSet, now: IsoInstant): Promise<'inserted' | 'updated' | null>;
   /** AD-CAT-2 rule 1: the TRM covering `date`, else the latest earlier one. */
   readRateOnOrBefore(tx: Tx, date: IsoDate): Promise<{ copPerUsdCentavos: number; validFrom: IsoDate } | null>;
+  /** Decision log Impl-2 #54: stores the ECB rates not stored yet (a published rate never changes); returns how many were new. */
+  upsertEurRates(tx: Tx, rates: { rateDate: IsoDate; usdPerEurMicros: number }[], source: string, now: IsoInstant): Promise<number>;
+  /** Decision log Impl-2 #54: the ECB rate of `date`, else the latest earlier business day's. */
+  readEurRateOnOrBefore(tx: Tx, date: IsoDate): Promise<{ usdPerEurMicros: number; rateDate: IsoDate } | null>;
   /** CAT-2 Q-fail: the stored entry of an `externalKey` (a plain read; the lease is the one writer). */
   readEntryByExternalKey(tx: Tx, externalKey: string): Promise<StoredEntry | null>;
   /** CAT-2 Q1: the upsert; `inserted` for a new row, null when nothing changed (the `WHERE` blocked it). */
@@ -150,8 +156,8 @@ export interface CatRepository {
   /** CAT-3 P2: which of `ids` exist. */
   existingEntryIds(tx: Tx, ids: CuidId[]): Promise<Set<CuidId>>;
   /**
-   * AD-CAT-2 rule 4: per entry, the latest observation with `"observedAt" ≤ asOf`, by `DISTINCT ON`
-   * ordered `("observedAt" DESC, source, id)`; entries with none are absent.
+   * AD-CAT-2 rule 4: per entry, the latest observation with `"observedAt" ≤ asOf`, ordered `("observedAt" DESC, source, id)`;
+   * entries with none are absent. Decision log Impl-2 #54: an observation without euros wins over every euro-derived one.
    */
   latestObservations(tx: Tx, ids: CuidId[], asOf: IsoInstant): Promise<Map<CuidId, ObservedPriceDTO>>;
   /** AD-CAT-3 rule 5: the row whose `[validFrom, validTo]` covers `date`. */
@@ -168,7 +174,10 @@ export interface CatRepository {
   matchIds(tx: Tx, filters: CatalogFilters, limit: number): Promise<CuidId[]>;
   /** P-CAT.entry, P-CAT.entries: the entries of `ids` that exist, in no particular order. */
   entriesByIds(tx: Tx, ids: CuidId[]): Promise<CatalogEntryDTO[]>;
-  /** P-CAT.history: per entry, the observations in `[from, to]` plus the last one before `from`, by `("observedAt", source, id)`. */
+  /**
+   * P-CAT.history: per entry, the observations in `[from, to]` plus the last one before `from`, by `("observedAt", source, id)`.
+   * Decision log Impl-2 #54: of an entry with any observation without euros there, only those; else its euro-derived ones.
+   */
   priceHistory(tx: Tx, ids: CuidId[], from: IsoInstant, to: IsoInstant): Promise<Map<CuidId, ObservedPriceDTO[]>>;
   /** P-CAT.sets: name and `kind = 'card'` count of the sets of `setIds` that exist. */
   setSummaries(tx: Tx, setIds: CuidId[]): Promise<{ setId: CuidId; name: string; nameEs: string | null; cardEntryCount: number }[]>;

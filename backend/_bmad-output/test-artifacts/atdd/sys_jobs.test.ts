@@ -17,7 +17,7 @@ import { at, business, commissionAccount, HOUR, id, ins, order, purchasableListi
 
 const db = useTestDatabase();
 const SECRET = 'jobs-test-secret-0123456789abcdef0123456789';
-const JOBS = ['trm-fetch', 'expiry-materialize', 'commission-reconcile', 'outbox-sweep'] as const;
+const JOBS = ['trm-fetch', 'catalog-refresh', 'expiry-materialize', 'commission-reconcile', 'outbox-sweep'] as const;
 const clock = new VirtualClock();
 let app: ReturnType<typeof compose>;
 

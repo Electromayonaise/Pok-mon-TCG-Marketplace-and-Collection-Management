@@ -10,7 +10,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Bucket, CatalogFeedSource, EmailSender, FeedSourceRow, FeedSourceSet, FxRateSource, MalwareScanner, ObjectStorage } from '../../src/shared-kernel/external.js';
+import type { Bucket, CatalogFeedSource, EmailSender, EurRateSource, FeedSourceRow, FeedSourceSet, FxRateSource, MalwareScanner, ObjectStorage } from '../../src/shared-kernel/external.js';
 
 export function devAdaptersEnabled(env: Record<string, string | undefined> = process.env): boolean {
   if (env.TEZG_DEV_ADAPTERS !== '1') return false;
@@ -108,6 +108,22 @@ function readFeed(): { rows: FeedSourceRow[]; sets: FeedSourceSet[] } {
   const file = path.join(process.cwd(), 'assets/dev/catalog-feed.json');
   const feed = JSON.parse(fs.readFileSync(file, 'utf8')) as { rows: FeedSourceRow[]; sets?: FeedSourceSet[] };
   return { rows: feed.rows, sets: feed.sets ?? [] };
+}
+
+/**
+ * Decision log Impl-2 #54: an ECB-like EUR/USD rate near 1.08 for each weekday of the last 90 days before `now`, moving
+ * slowly, so Cardmarket's euro prices convert without the network.
+ */
+export function fixtureEur(now: () => Date): EurRateSource {
+  return {
+    getRecentRates: async () => {
+      const today = Math.floor(now().getTime() / 86_400_000);
+      const rates = Array.from({ length: 90 }, (_, i) => today - i)
+        .filter((day) => ![0, 6].includes(new Date(day * 86_400_000).getUTCDay()))
+        .map((day) => ({ rateDate: new Date(day * 86_400_000).toISOString().slice(0, 10), usdPerEur: (1.08 + 0.01 * Math.sin(day / 11)).toFixed(4) }));
+      return { sourceName: 'ecb.europa.eu/eurofxref (dev)', rates };
+    },
+  };
 }
 
 /** A TRM near 4.100 COP per USD for any date, moving slowly, as the demo seed uses. */

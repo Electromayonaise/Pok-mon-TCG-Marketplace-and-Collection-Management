@@ -90,11 +90,19 @@ The service URL is `https://tezg-backend.onrender.com` if that name is free. If 
 
 `.github/workflows/jobs-tick.yml` calls the job routes. Set the repository secrets `TEZG_URL` (the frontend origin works, since it proxies `/api/*`) and `JOBS_SECRET` (copy it from the Render service). Then uncomment its `schedule:` block.
 
+- `trm-fetch` runs before `catalog-refresh`, so the day's prices convert at the day's TRM.
+- `catalog-refresh` loads the catalog and its prices once per Bogotá day:
+  - before it starts a load, it stores the European Central Bank's EUR/USD rates. Cardmarket's euro prices convert at those rates, then at the TRM. The ECB file is public and needs no key, so nothing configures it;
+  - each call works for up to 4 minutes. The workflow calls it up to 4 times in a row, and the next hourly tick resumes an unfinished load;
+  - a failed load is retried on a later tick, up to 3 loads a day. After a completed load, the job does nothing until the next day;
+  - while an admin is driving a load from `/admin/catalogo`, the job answers `busy` and leaves it alone.
+- The workflow's timeout is 25 minutes, to cover those calls.
+
 ## 7. First data
 
 1. Create the first admin account. Sign up on the site, then promote that account from Render's database shell (*tezg-db → Connect → PSQL*): `UPDATE "User" SET "isAdmin" = true WHERE email = '<your email>';`
-2. As the admin, open `/admin/catalogo` and start a catalog load. It reads the Scarlet & Violet and Mega Evolution sets from TCGdex.
-3. Run `trm-fetch` once by hand: in GitHub, go to *Actions → jobs-tick → Run workflow* with the trigger `daily-morning`.
+2. Run the morning jobs once by hand: in GitHub, go to *Actions → jobs-tick → Run workflow* with the trigger `daily-morning`. `trm-fetch` stores the TRM. `catalog-refresh` then starts the first catalog load: every Scarlet & Violet and Mega Evolution set from TCGdex, in English, Spanish and Japanese. Hourly ticks finish the load if one run of the workflow does not.
+3. To follow the load, or to start one by hand, open `/admin/catalogo` as the admin.
 
 ## Checking a deploy
 

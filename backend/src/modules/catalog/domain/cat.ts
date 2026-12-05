@@ -48,8 +48,18 @@ export interface FeedRowPrice {
   source: string | null;
 }
 
+/**
+ * A valid row's euro price (decision log Impl-2 #54): Cardmarket's, beside the dollar one. The batch converts it at the
+ * ECB rate of its date, then at the TRM. Present only when the row carries `eurCents`.
+ */
+export interface FeedRowEurPrice {
+  eurCents: number;
+  observedAt: string;
+  source: string;
+}
+
 export type RowVerdict =
-  | { ok: true; row: FeedRowFields; price: FeedRowPrice | null }
+  | { ok: true; row: FeedRowFields; price: FeedRowPrice | null; eurPrice?: FeedRowEurPrice }
   | { ok: false; reason: Exclude<QuarantineReason, 'KindChanged'> };
 
 const REQUIRED = ['externalKey', 'setCode', 'number', 'name', 'kind', 'eraCode'] as const;
@@ -115,12 +125,22 @@ export function validateRow(
     const rate = context.copPerUsdCentavos(observedAt);
     if (rate !== null && Math.abs(copFromUsd(usdCents, rate) - cop) > 1) return { ok: false, reason: 'CurrencyPairInconsistent' };
   }
+  const eurCents = minorUnits(raw.eurCents);
+  if (eurCents === undefined) return { ok: false, reason: 'InvalidPrice' };
+  let eurPrice: FeedRowEurPrice | null = null;
+  if (eurCents !== null) {
+    const eurObservedAt = observedAtOf({ observedAt: raw.eurObservedAt }, context.now);
+    const eurSource = text(raw.eurPriceSource);
+    if (eurObservedAt === null || eurSource === null || !PRICE_SOURCE.test(eurSource)) return { ok: false, reason: 'InvalidPrice' };
+    eurPrice = { eurCents, observedAt: eurObservedAt, source: eurSource };
+  }
   const row: FeedRowFields = {
     externalKey: text(raw.externalKey)!, setCode, number, name, kind, eraCode: text(raw.eraCode)!,
     pokemon: null, colour: null, style: null, artist: null, imageUrl: null, language: language as CatalogLanguage, rarity: null,
   };
   for (const field of OPTIONAL) row[field] = text(raw[field]);
-  return { ok: true, row, price: usdCents === null && cop === null ? null : { usdCents, cop, observedAt, source: priceSource } };
+  const price = usdCents === null && cop === null ? null : { usdCents, cop, observedAt, source: priceSource };
+  return { ok: true, row, price, ...(eurPrice ? { eurPrice } : {}) };
 }
 
 /**
@@ -143,6 +163,24 @@ export function numberSort(number: string): number {
 /** ADD-§2.1: `floor((usdCents × copPerUsdCentavos + 5 000) / 10 000)`, in BigInt, so it never rounds twice. */
 export function copFromUsd(usdCents: number, copPerUsdCentavos: number): number {
   return Number((BigInt(usdCents) * BigInt(copPerUsdCentavos) + 5_000n) / 10_000n);
+}
+
+/**
+ * Decision log Impl-2 #54: an ECB rate ("1.0823" USD per EUR) in millionths, never through a float; past 6 decimals it
+ * rounds half-up. Null when it is no positive decimal.
+ */
+export function parseUsdPerEur(rate: string): number | null {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(rate.trim());
+  if (!m) return null;
+  const [, whole, frac = ''] = m;
+  let micros = BigInt(whole!) * 1_000_000n + BigInt((frac + '000000').slice(0, 6));
+  if (frac.length > 6 && frac[6]! >= '5') micros += 1n;
+  return micros > 0n && micros <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(micros) : null;
+}
+
+/** Decision log Impl-2 #54: `floor((eurCents × usdPerEurMicros + 500 000) / 1 000 000)`, in BigInt, rounded once. */
+export function usdFromEur(eurCents: number, usdPerEurMicros: number): number {
+  return Number((BigInt(eurCents) * BigInt(usdPerEurMicros) + 500_000n) / 1_000_000n);
 }
 
 /** The calendar date in America/Bogota (UTC−5, no daylight saving) of an instant. */

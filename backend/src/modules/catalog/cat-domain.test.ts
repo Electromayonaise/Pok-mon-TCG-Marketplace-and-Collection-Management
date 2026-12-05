@@ -2,7 +2,7 @@
 // COP conversion, the Bogotá date, the CAT-2 attribute diff and the runs cursor; the ADD-§2.2
 // change percentage, the FR-CAT-7 staleness boundary and the ADD-§6 TRM parse.
 import { describe, expect, it } from 'vitest';
-import { bogotaDate, changePercent, copFromUsd, isStale, observedAtOf, parseTrm, decodeQuarantineCursor, decodeRunCursor, encodeQuarantineCursor, diffAttributes, encodeRunCursor, numberSort, validateRow, type RawFeedRow } from './domain/cat.js';
+import { bogotaDate, changePercent, copFromUsd, isStale, observedAtOf, parseTrm, parseUsdPerEur, usdFromEur, decodeQuarantineCursor, decodeRunCursor, encodeQuarantineCursor, diffAttributes, encodeRunCursor, numberSort, validateRow, type RawFeedRow } from './domain/cat.js';
 
 const NOW = '2026-10-01T15:00:00.000Z';
 const row = (o: RawFeedRow = {}): RawFeedRow => ({ externalKey: 'sv1-025', setCode: 'SV1', number: '025', name: 'Pikachu', kind: 'card', eraCode: 'SV', ...o });
@@ -47,6 +47,31 @@ describe('validateRow (ADD-§8.1)', () => {
 
   it("uses the row's own observedAt, normalized to ISO", () => {
     expect(check(row({ cop: 9000, observedAt: '2026-09-30T10:00:00Z' }))).toMatchObject({ price: { observedAt: '2026-09-30T10:00:00.000Z' } });
+  });
+});
+
+describe('a euro price (decision log Impl-2 #54)', () => {
+  it('rides beside the dollar price, with its own instant and source', () => {
+    expect(check(row({ usdCents: 1000, eurCents: 850, eurObservedAt: '2026-09-30T00:00:00Z', eurPriceSource: 'cardmarket' }))).toMatchObject({
+      ok: true, price: { usdCents: 1000 }, eurPrice: { eurCents: 850, observedAt: '2026-09-30T00:00:00.000Z', source: 'cardmarket' },
+    });
+    expect(check(row({ eurCents: 850, eurPriceSource: 'cardmarket' }))).toMatchObject({ ok: true, price: null, eurPrice: { observedAt: NOW } });
+    expect(check(row())).not.toHaveProperty('eurPrice');
+  });
+
+  it.each([
+    row({ eurCents: -1, eurPriceSource: 'cardmarket' }),
+    row({ eurCents: 850 }),
+    row({ eurCents: 850, eurPriceSource: 'Card Market' }),
+    row({ eurCents: 850, eurPriceSource: 'cardmarket', eurObservedAt: '2026-10-02T00:00:00Z' }),
+  ])('refuses an invalid one as InvalidPrice', (raw) => {
+    expect(check(raw)).toEqual({ ok: false, reason: 'InvalidPrice' });
+  });
+
+  it('parses an ECB rate in millionths and converts euro cents to dollar cents, rounding once', () => {
+    expect([parseUsdPerEur('1.0801'), parseUsdPerEur('1.08015'), parseUsdPerEur('1.08012345'), parseUsdPerEur('1.08012355')]).toEqual([1_080_100, 1_080_150, 1_080_123, 1_080_124]);
+    for (const rate of ['', '0', '-1.08', '1,08', 'n/a']) expect(parseUsdPerEur(rate)).toBeNull();
+    expect([usdFromEur(850, 1_080_100), usdFromEur(1000, 1_080_500), usdFromEur(0, 1_080_100)]).toEqual([918, 1081, 0]);
   });
 });
 

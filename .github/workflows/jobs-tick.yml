@@ -5,6 +5,10 @@
 # Runnable by hand only: the `schedule:` block stays commented until a deployment exists and the
 # repository secrets TEZG_URL and JOBS_SECRET are set (launch checklist), so the repository never
 # fails an hourly run. Uncommenting it gives the G-3 tick at minute 17, 07:17–20:17 Bogotá.
+#
+# catalog-refresh (decision log Impl-2 #54) loads the catalog once a Bogotá day and retries a failed run at the next
+# tick. One call works for at most 4 minutes, so a tick calls it again while the run is not done, up to 4 times; the
+# next tick resumes whatever is left.
 name: jobs-tick
 
 on:
@@ -26,7 +30,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     env:
       TEZG_URL: ${{ secrets.TEZG_URL }}
       JOBS_SECRET: ${{ secrets.JOBS_SECRET }}
@@ -35,14 +39,20 @@ jobs:
       - name: Call the jobs of this trigger (ARCH §13)
         run: |
           case "$TRIGGER" in
-            tick)          jobs="trm-fetch expiry-materialize outbox-sweep" ;;
-            daily-morning) jobs="trm-fetch expiry-materialize outbox-sweep" ;;
+            tick)          jobs="trm-fetch catalog-refresh expiry-materialize outbox-sweep" ;;
+            daily-morning) jobs="trm-fetch catalog-refresh expiry-materialize outbox-sweep" ;;
             daily-night)   jobs="expiry-materialize commission-reconcile outbox-sweep" ;;
           esac
           status=0
           for job in $jobs; do
-            code=$(curl -sS -o "out-$job.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $JOBS_SECRET" "$TEZG_URL/api/jobs/$job?trigger=$TRIGGER")
-            echo "$job: HTTP $code $(cat "out-$job.json" | head -c 300)"
-            [ "$code" = "200" ] || status=1
+            calls=1
+            [ "$job" = "catalog-refresh" ] && calls=4
+            for _ in $(seq "$calls"); do
+              code=$(curl -sS -o "out-$job.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $JOBS_SECRET" "$TEZG_URL/api/jobs/$job?trigger=$TRIGGER")
+              echo "$job: HTTP $code $(cat "out-$job.json" | head -c 300)"
+              [ "$code" = "200" ] || { status=1; break; }
+              # Only a catalog run still in progress is worth another call now (not done, and not busy elsewhere).
+              [ "$(jq -r '(.result.done == false and .result.action != "busy") // false' "out-$job.json")" = "true" ] || break
+            done
           done
           exit $status

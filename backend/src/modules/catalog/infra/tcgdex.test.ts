@@ -1,9 +1,10 @@
-// The TCGdex feed adapter (decision log Impl-2 #53) against a fake fetch: codes, the row of each language, the plan
-// across series and languages, the cursor, the plan's reuse across continues, and the failure codes. No network.
+// The TCGdex feed adapter (decision log Impl-2 #53, #54) against a fake fetch: codes, the row of each language with its
+// TCGplayer and Cardmarket prices and its image, the plan across series and languages, the cursor, the plan's reuse across
+// continues, and the failure codes. No network.
 import { describe, expect, it } from 'vitest';
 import { validateRow } from '../domain/cat.js';
 import { speciesName } from './pokedex.js';
-import { eraOf, jaSetCodeOf, setCodeOf, TcgdexFeed, tcgplayerPriceOf } from './tcgdex.js';
+import { cardmarketPriceOf, eraOf, jaSetCodeOf, observedInstant, setCodeOf, TcgdexFeed, tcgplayerPriceOf } from './tcgdex.js';
 
 interface FakeCard { id: string; localId: string; name: string; image?: string; category?: string; rarity?: string; types?: string[]; dexId?: number[]; illustrator?: string; pricing?: unknown }
 interface FakeSet { id: string; name: string; serie: string; releaseDate?: string; cards: FakeCard[] }
@@ -13,7 +14,10 @@ const charizard = (lang: string): FakeCard => ({
   image: `https://assets.tcgdex.net/${lang}/sv/sv03.5/199`,
   category: lang === 'es' ? 'Pokémon' : 'Pokemon', rarity: lang === 'es' ? 'Rara Ilustración Especial' : 'Special illustration rare',
   types: [lang === 'es' ? 'Fuego' : 'Fire'], dexId: [6], illustrator: 'miki kudo',
-  pricing: { tcgplayer: { unit: 'USD', updated: '2026-12-03T15:42:25.147Z', holofoil: { marketPrice: 292.78, midPrice: 335.13 } } },
+  pricing: {
+    tcgplayer: { unit: 'USD', updated: '2026-12-03T15:42:25.147Z', holofoil: { marketPrice: 292.78, midPrice: 335.13 } },
+    cardmarket: { unit: 'EUR', updated: '2026-12-04T01:02:03.000Z', idProduct: 735_000, avg: 250, low: 200, trend: 268.4, avg30: 260 },
+  },
 });
 const bulbasaur = (lang: string): FakeCard => ({
   id: 'sv03.5-001', localId: '001', name: lang === 'es' ? 'Bulbasaur' : 'Bulbasaur', image: `https://assets.tcgdex.net/${lang}/sv/sv03.5/001`,
@@ -69,7 +73,7 @@ const world = () => ({
 });
 
 const feedOver = (api: ReturnType<typeof fakeApi>, o: Partial<ConstructorParameters<typeof TcgdexFeed>[0]> = {}) =>
-  new TcgdexFeed({ series: ['sv', 'me'], seriesJa: ['SV', 'M'], languages: ['en', 'es', 'ja'], fetch: api.fetch, retryDelaysMs: [0, 0], concurrency: 3, now: () => 0, ...o });
+  new TcgdexFeed({ series: ['sv', 'me'], seriesJa: ['SV', 'M'], languages: ['en', 'es', 'ja'], fetch: api.fetch, retryDelaysMs: [0, 0], concurrency: 3, now: () => Date.parse('2026-12-05T00:00:00Z'), ...o });
 
 const context = (codes: string[]) => ({ knownSetCodes: new Set(codes), now: '2026-12-04T15:00:00Z', copPerUsdCentavos: () => null });
 
@@ -88,12 +92,32 @@ describe('TCGdex codes', () => {
 
   it('reads the holofoil market price first, then normal, then reverse, and the mid price when no market one', () => {
     expect(tcgplayerPriceOf({ id: 'x', pricing: { tcgplayer: { updated: '2026-12-03T15:00:00Z', normal: { marketPrice: 1 }, holofoil: { marketPrice: 12.345 } } } }))
-      .toEqual({ usdCents: 1235, observedAt: '2026-12-03T00:00:00Z' });
+      .toEqual({ usdCents: 1235, observedAt: '2026-12-03T15:00:00.000Z' });
     expect(tcgplayerPriceOf({ id: 'x', pricing: { tcgplayer: { 'reverse-holofoil': { marketPrice: 0.38 }, normal: { marketPrice: 0.2 } } } }))
       .toEqual({ usdCents: 20, observedAt: null });
     expect(tcgplayerPriceOf({ id: 'x', pricing: { tcgplayer: { normal: { marketPrice: null, midPrice: 0.5 } } } })).toEqual({ usdCents: 50, observedAt: null });
     expect(tcgplayerPriceOf({ id: 'x', pricing: { tcgplayer: null } })).toBeNull();
     expect(tcgplayerPriceOf(null)).toBeNull();
+  });
+
+  it("reads Cardmarket's trend first, then the 30-day and all-time averages, then the holo ones, in euro cents", () => {
+    const cm = (cardmarket: Record<string, unknown> | null) => cardmarketPriceOf({ id: 'x', pricing: { cardmarket } as never });
+    expect(cm({ unit: 'EUR', updated: '2026-12-04T09:00:00Z', avg: 3, avg30: 2.5, trend: 2.345 })).toEqual({ eurCents: 235, observedAt: '2026-12-04T09:00:00.000Z' });
+    expect(cm({ unit: 'EUR', trend: 0, avg30: null, avg: 1.1 })).toEqual({ eurCents: 110, observedAt: null });
+    expect(cm({ unit: 'EUR', trend: 0, avg: 0, 'trend-holo': 7.5 })).toEqual({ eurCents: 750, observedAt: null });
+    expect(cm({ unit: 'EUR', trend: 0, avg: 0 })).toBeNull();
+    expect(cm({ unit: 'USD', trend: 5 })).toBeNull();
+    expect(cm(null)).toBeNull();
+    expect(cardmarketPriceOf(null)).toBeNull();
+  });
+
+  it("keeps the platform's own instant, caps one in the future at now, and reads a bare date as noon in Bogotá", () => {
+    const now = Date.parse('2026-12-05T00:00:00Z');
+    expect(observedInstant('2026-12-04T15:42:06.736Z', now)).toBe('2026-12-04T15:42:06.736Z');
+    expect(observedInstant('2026-12-04T10:42:06-05:00', now)).toBe('2026-12-04T15:42:06.000Z');
+    expect(observedInstant('2026-12-06T08:00:00Z', now)).toBe('2026-12-05T00:00:00.000Z');
+    expect(observedInstant('2026-12-04', now)).toBe('2026-12-04T17:00:00.000Z');
+    expect([observedInstant('yesterday', now), observedInstant(null, now), observedInstant(1_733_000_000, now)]).toEqual([null, null, null]);
   });
 });
 
@@ -110,7 +134,7 @@ describe('TcgdexFeed', () => {
     });
   });
 
-  it('reads English then Spanish per set, then Japanese, each sorted by number; only English carries a price', async () => {
+  it('reads English then Spanish per set, then Japanese, each sorted by number; only English carries TCGplayer, every language Cardmarket', async () => {
     const feed = feedOver(fakeApi(world()));
     await feed.openRun();
     const { rows, done } = await feed.readRows(0, 10);
@@ -125,22 +149,31 @@ describe('TcgdexFeed', () => {
     expect(byKey.get('tcgdex-en-sv03.5-199')).toEqual({
       externalKey: 'tcgdex-en-sv03.5-199', language: 'en', setCode: 'SV3.5', number: '199', name: 'Charizard ex', kind: 'card', eraCode: 'SV',
       pokemon: 'Charizard', colour: 'red', style: 'special illustration rare', rarity: 'Special illustration rare', artist: 'miki kudo',
-      imageUrl: 'https://assets.tcgdex.net/en/sv/sv03.5/199/high.webp', usdCents: 29278, observedAt: '2026-12-03T00:00:00Z', priceSource: 'tcgplayer',
+      imageUrl: 'https://assets.tcgdex.net/en/sv/sv03.5/199/high.webp', usdCents: 29278, observedAt: '2026-12-03T15:42:25.147Z', priceSource: 'tcgplayer',
+      eurCents: 26840, eurObservedAt: '2026-12-04T01:02:03.000Z', eurPriceSource: 'cardmarket',
     });
-    // Spanish: its own name and image, the English record's rarity and filters, no price.
+    // Spanish: its own name and image, the English record's rarity, filters and Cardmarket price (every language), no TCGplayer.
     expect(byKey.get('tcgdex-es-sv03.5-199')).toMatchObject({
       language: 'es', name: 'Charizard ex', imageUrl: 'https://assets.tcgdex.net/es/sv/sv03.5/199/high.webp',
       pokemon: 'Charizard', colour: 'red', rarity: 'Special illustration rare', usdCents: null, observedAt: null, priceSource: null,
+      eurCents: 26840, eurPriceSource: 'cardmarket',
     });
     expect(byKey.get('tcgdex-es-me01-170')).toMatchObject({ name: 'Investigación de Profesores', pokemon: null, colour: null, style: 'regular', imageUrl: null });
-    expect(byKey.get('tcgdex-ja-SV2a-201')).toMatchObject({ language: 'ja', setCode: 'JA-SV2A', number: '201', name: 'リザードンex', pokemon: 'Charizard', usdCents: null });
+    expect(byKey.get('tcgdex-ja-SV2a-201')).toMatchObject({
+      language: 'ja', setCode: 'JA-SV2A', number: '201', name: 'リザードンex', pokemon: 'Charizard', usdCents: null, eurCents: 31282, eurObservedAt: null, eurPriceSource: 'cardmarket',
+    });
+    expect(byKey.get('tcgdex-en-me01-170')).toMatchObject({ usdCents: null, eurCents: null, eurPriceSource: null });
 
     const codes = ['SV3.5', 'ME1', 'JA-SV2A'];
     for (const { row } of rows) expect(validateRow(row, context(codes))).toMatchObject({ ok: true });
     expect(validateRow(byKey.get('tcgdex-en-sv03.5-199')!, context(codes))).toMatchObject({
-      row: { language: 'en', rarity: 'Special illustration rare' }, price: { usdCents: 29278, source: 'tcgplayer', observedAt: '2026-12-03T00:00:00.000Z' },
+      row: { language: 'en', rarity: 'Special illustration rare' }, price: { usdCents: 29278, source: 'tcgplayer', observedAt: '2026-12-03T15:42:25.147Z' },
     });
-    expect(validateRow(byKey.get('tcgdex-es-sv03.5-199')!, context(codes))).toMatchObject({ row: { language: 'es' }, price: null });
+    expect(validateRow(byKey.get('tcgdex-es-sv03.5-199')!, context(codes))).toMatchObject({
+      row: { language: 'es' }, price: null, eurPrice: { eurCents: 26840, source: 'cardmarket', observedAt: '2026-12-04T01:02:03.000Z' },
+    });
+    // A Japanese price without Cardmarket's date is observed at the batch's now.
+    expect(validateRow(byKey.get('tcgdex-ja-SV2a-201')!, context(codes))).toMatchObject({ price: null, eurPrice: { eurCents: 31282, observedAt: '2026-12-04T15:00:00Z' } });
   });
 
   it('reads every printing once whatever the batch size, and marks the batch ending on the last one done', async () => {
@@ -184,6 +217,27 @@ describe('TcgdexFeed', () => {
     expect((await feed.openRun()).sets.map((s) => s.code)).toEqual(['SV3.5']);
     expect((await feed.readRows(0, 10)).rows.map((r) => r.row.externalKey)).toEqual(['tcgdex-en-sv03.5-001', 'tcgdex-en-sv03.5-199']);
     expect(api.calls.some((p) => p.startsWith('/v2/es/') || p.startsWith('/v2/ja/'))).toBe(false);
+  });
+
+  it('gives a Spanish promo or Energy without an image the English one, never a Spanish Trainer or a Japanese card', async () => {
+    const w = world();
+    const promo = (lang: string): FakeCard => ({ id: 'svp-085', localId: '085', name: 'Pikachu', category: 'Pokemon', ...(lang === 'en' ? { image: 'https://assets.tcgdex.net/en/sv/svp/085' } : {}) });
+    const energy = (lang: string): FakeCard => ({
+      id: 'sve-001', localId: '001', name: lang === 'es' ? 'Energía Planta Básica' : 'Basic Grass Energy', category: lang === 'es' ? 'Energía' : 'Energy',
+      ...(lang === 'en' ? { image: 'https://assets.tcgdex.net/en/sv/sve/001' } : {}),
+    });
+    Object.assign(w.series.en, { sv: ['sv03.5', 'svp', 'sve'] });
+    Object.assign(w.sets.en, { svp: { id: 'svp', name: 'Promos', serie: 'sv', cards: [promo('en')] }, sve: { id: 'sve', name: 'Energies', serie: 'sv', cards: [energy('en')] } });
+    Object.assign(w.sets.es, { svp: { id: 'svp', name: 'Promos', serie: 'sv', cards: [promo('es')] }, sve: { id: 'sve', name: 'Energías', serie: 'sv', cards: [energy('es')] } });
+    const { image: _image, ...imageless } = w.sets.ja.SV2a.cards[0]!;
+    w.sets.ja.SV2a.cards = [imageless];
+    const feed = feedOver(fakeApi(w));
+    await feed.openRun();
+    const byKey = new Map((await feed.readRows(0, 50)).rows.map((r) => [r.row.externalKey, r.row]));
+    expect(byKey.get('tcgdex-es-svp-085')?.imageUrl).toBe('https://assets.tcgdex.net/en/sv/svp/085/high.webp');
+    expect(byKey.get('tcgdex-es-sve-001')?.imageUrl).toBe('https://assets.tcgdex.net/en/sv/sve/001/high.webp');
+    expect(byKey.get('tcgdex-es-me01-170')?.imageUrl).toBeNull();
+    expect(byKey.get('tcgdex-ja-SV2a-201')?.imageUrl).toBeNull();
   });
 
   it('keeps a printing whose card record is missing, with its listing fields only', async () => {

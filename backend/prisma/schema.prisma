@@ -340,6 +340,16 @@ model ConversationParticipant {
   @@unique([conversationId, role], map: "participant_one_per_role")
 }
 
+/// @owner catalog
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model EurUsdRate {
+  rateDate        DateTime @id @db.Date
+  usdPerEurMicros BigInt
+  source          String
+  fetchedAt       DateTime @db.Timestamptz(6)
+  createdAt       DateTime @db.Timestamptz(6)
+}
+
 /// @owner shared-kernel
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model EventDelivery {
@@ -676,6 +686,9 @@ model ReferencePriceObservation {
   fxRateDate       DateTime?        @db.Date
   runId            String
   createdAt        DateTime         @db.Timestamptz(6)
+  eurCents         BigInt?
+  usdPerEurMicros  BigInt?
+  eurRateDate      DateTime?        @db.Date
   CatalogEntry     CatalogEntry     @relation(fields: [catalogEntryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   FeedIngestionRun FeedIngestionRun @relation(fields: [runId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@unique([catalogEntryId, source, observedAt], map: "reference_price_once")

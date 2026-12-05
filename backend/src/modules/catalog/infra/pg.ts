@@ -208,6 +208,25 @@ export class PgCatRepository implements CatRepository {
     return rows[0] ? { copPerUsdCentavos: Number(rows[0].copPerUsdCentavos), validFrom: rows[0].validFrom } : null;
   }
 
+  async upsertEurRates(tx: Tx, rates: { rateDate: IsoDate; usdPerEurMicros: number }[], source: string, now: IsoInstant): Promise<number> {
+    if (rates.length === 0) return 0;
+    const { rowCount } = await tx.query(
+      `INSERT INTO "EurUsdRate" ("rateDate", "usdPerEurMicros", source, "fetchedAt", "createdAt")
+       SELECT d, m, $3, $4, $4 FROM unnest($1::date[], $2::bigint[]) AS t(d, m) ON CONFLICT ("rateDate") DO NOTHING`,
+      [rates.map((r) => r.rateDate), rates.map((r) => String(r.usdPerEurMicros)), source, now],
+    );
+    return rowCount ?? 0;
+  }
+
+  async readEurRateOnOrBefore(tx: Tx, date: IsoDate): Promise<{ usdPerEurMicros: number; rateDate: IsoDate } | null> {
+    const { rows } = await tx.query<{ usdPerEurMicros: string; rateDate: string }>(
+      `SELECT "usdPerEurMicros"::text AS "usdPerEurMicros", "rateDate"::text AS "rateDate" FROM "EurUsdRate"
+       WHERE "rateDate" <= $1::date ORDER BY "rateDate" DESC LIMIT 1`,
+      [date],
+    );
+    return rows[0] ? { usdPerEurMicros: Number(rows[0].usdPerEurMicros), rateDate: rows[0].rateDate } : null;
+  }
+
   async readEntryByExternalKey(tx: Tx, externalKey: string): Promise<StoredEntry | null> {
     const { rows } = await tx.query<StoredEntry>(
       `SELECT id, kind, "setId", name, number, "numberSort", pokemon, colour, style, artist, "imageUrl", rarity FROM "CatalogEntry" WHERE "externalKey" = $1`,
@@ -269,7 +288,9 @@ export class PgCatRepository implements CatRepository {
   }
 
   /**
-   * Per entry, its latest observation at or before `asOf` (ties by source, then id), or none: one `LIMIT 1` walk of
+   * Per entry, its latest observation at or before `asOf` (ties by source, then id), or none. Decision log Impl-2 #54: an
+   * entry's headline is its price read without a euro conversion when it has one by `asOf`, else its euro-derived one, so a
+   * trend never compares TCGplayer with Cardmarket. Each class is one `LIMIT 1` walk of
    * `reference_price_as_of` ("catalogEntryId", "observedAt" DESC, source, id) per distinct id, so the read touches one row
    * per entry instead of sorting every observation of the batch (decision log Impl-2 #36: a 480-entry batch sorted 43,200
    * rows, spilling to disk, to keep 480). An entry with no observation by `asOf` has no row: no price is made up.
@@ -279,9 +300,15 @@ export class PgCatRepository implements CatRepository {
       `SELECT e.id AS "catalogEntryId", ${OBSERVED_COLUMNS}
        FROM (SELECT DISTINCT unnest($1::text[]) AS id) e
        CROSS JOIN LATERAL (
-         SELECT * FROM "ReferencePriceObservation" r
-         WHERE r."catalogEntryId" = e.id AND r."observedAt" <= $2
-         ORDER BY r."observedAt" DESC, r.source, r.id LIMIT 1
+         SELECT * FROM (
+           (SELECT * FROM "ReferencePriceObservation" r
+            WHERE r."catalogEntryId" = e.id AND r."observedAt" <= $2 AND r."eurCents" IS NULL
+            ORDER BY r."observedAt" DESC, r.source, r.id LIMIT 1)
+           UNION ALL
+           (SELECT * FROM "ReferencePriceObservation" r
+            WHERE r."catalogEntryId" = e.id AND r."observedAt" <= $2 AND r."eurCents" IS NOT NULL
+            ORDER BY r."observedAt" DESC, r.source, r.id LIMIT 1)
+         ) c ORDER BY (c."eurCents" IS NOT NULL) LIMIT 1
        ) o`,
       [ids, asOf],
     );
@@ -355,11 +382,13 @@ export class PgCatRepository implements CatRepository {
   async priceHistory(tx: Tx, ids: CuidId[], from: IsoInstant, to: IsoInstant): Promise<Map<CuidId, ObservedPriceDTO[]>> {
     const { rows } = await tx.query<ObservedRow & { catalogEntryId: CuidId }>(
       `SELECT "catalogEntryId", ${OBSERVED_COLUMNS} FROM (
-         SELECT * FROM "ReferencePriceObservation" WHERE "catalogEntryId" = ANY($1) AND "observedAt" BETWEEN $2 AND $3
-         UNION ALL
-         (SELECT DISTINCT ON ("catalogEntryId") * FROM "ReferencePriceObservation" WHERE "catalogEntryId" = ANY($1) AND "observedAt" < $2
-          ORDER BY "catalogEntryId", "observedAt" DESC, source, id)
-       ) o ORDER BY "catalogEntryId", "observedAt", source, id`,
+         SELECT u.*, bool_or(u."eurCents" IS NULL) OVER (PARTITION BY u."catalogEntryId") AS "hasDirect" FROM (
+           SELECT * FROM "ReferencePriceObservation" WHERE "catalogEntryId" = ANY($1) AND "observedAt" BETWEEN $2 AND $3
+           UNION ALL
+           (SELECT DISTINCT ON ("catalogEntryId", "eurCents" IS NULL) * FROM "ReferencePriceObservation" WHERE "catalogEntryId" = ANY($1) AND "observedAt" < $2
+            ORDER BY "catalogEntryId", "eurCents" IS NULL, "observedAt" DESC, source, id)
+         ) u
+       ) o WHERE o."eurCents" IS NULL OR NOT o."hasDirect" ORDER BY "catalogEntryId", "observedAt", source, id`,
       [ids, from, to],
     );
     const series = new Map<CuidId, ObservedPriceDTO[]>();
@@ -382,9 +411,9 @@ export class PgCatRepository implements CatRepository {
 
   async insertObservation(tx: Tx, o: ObservationRow, now: IsoInstant): Promise<void> {
     await tx.query(
-      `INSERT INTO "ReferencePriceObservation" (id, "catalogEntryId", source, "observedAt", "usdCents", cop, "copDerivation", "fxRateDate", "runId", "createdAt")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT ("catalogEntryId", source, "observedAt") DO NOTHING`,
-      [o.id, o.catalogEntryId, o.source, o.observedAt, o.usdCents, o.cop, o.copDerivation, o.fxRateDate, o.runId, now],
+      `INSERT INTO "ReferencePriceObservation" (id, "catalogEntryId", source, "observedAt", "usdCents", cop, "copDerivation", "fxRateDate", "runId", "createdAt", "eurCents", "usdPerEurMicros", "eurRateDate")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT ("catalogEntryId", source, "observedAt") DO NOTHING`,
+      [o.id, o.catalogEntryId, o.source, o.observedAt, o.usdCents, o.cop, o.copDerivation, o.fxRateDate, o.runId, now, o.eur?.eurCents ?? null, o.eur?.usdPerEurMicros ?? null, o.eur?.rateDate ?? null],
     );
   }
 

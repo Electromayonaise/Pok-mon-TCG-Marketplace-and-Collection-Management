@@ -3,13 +3,16 @@
 // to a collector, with its own listings and price, so its externalKey names the language ("tcgdex-es-sv03.5-199").
 //
 // What each language takes from where:
-// - English rows: the card's own record (rarity, types, illustrator, Pokédex number) and TCGplayer's market price in USD
-//   cents, observed on the date TCGplayer last updated it.
+// - English rows: the card's own record (rarity, types, illustrator, Pokédex number), TCGplayer's market price in USD
+//   cents, observed on the date TCGplayer last updated it, and Cardmarket's price in euro cents (decision log Impl-2 #54).
 // - Spanish rows: the name and image of the Spanish set listing; the rest from the English record of the same id
-//   (TCGdex writes the Spanish rarity translated, the English one is the canonical form the client reads). No price:
-//   TCGdex's Spanish record repeats the English TCGplayer price, which is not what a Spanish printing sells for.
-// - Japanese rows: the Japanese card's own record (its sets differ from the international ones). Its Cardmarket price
-//   waits for a EUR rate (Phase 1b), so for now no price.
+//   (TCGdex writes the Spanish rarity translated, the English one is the canonical form the client reads). The price is
+//   the English record's Cardmarket one: Cardmarket's figure covers every language of the card, which the client says.
+//   No TCGplayer price: TCGdex's Spanish record repeats the English one, not what a Spanish printing sells for. A promo
+//   or an Energy the Spanish listing shows without an image takes the English image (the same picture in practice).
+// - Japanese rows: the Japanese card's own record (its sets differ from the international ones) and its Cardmarket price.
+//   A Japanese card never takes another language's image: Japanese printings often look different.
+// Cardmarket quotes euros; the catalog converts them at the ECB's rate, then the TRM (CatServiceV2.storeEurPrice).
 // The Pokémon filter is the English species name of the card's first Pokédex number, in every language, so one search
 // finds a card whatever language it is printed in.
 import { setTimeout as pause } from 'node:timers/promises';
@@ -69,7 +72,11 @@ interface ApiCard {
   types?: string[];
   dexId?: number[];
   illustrator?: string;
-  pricing?: { tcgplayer?: ({ updated?: string } & Record<string, TcgplayerVariant | string | undefined>) | null } | null;
+  image?: string;
+  pricing?: {
+    tcgplayer?: ({ updated?: string } & Record<string, TcgplayerVariant | string | undefined>) | null;
+    cardmarket?: ({ updated?: string; unit?: string } & Record<string, number | string | null | undefined>) | null;
+  } | null;
 }
 
 /** One language of one set: the run reads its cards in listing order, sorted by number. */
@@ -78,6 +85,11 @@ interface Plan { at: number; sets: FeedSourceSet[]; segments: Segment[]; totalRo
 
 const SOURCE_NAME = 'tcgdex';
 const PRICE_SOURCE = 'tcgplayer';
+const EUR_PRICE_SOURCE = 'cardmarket';
+/** Cardmarket's figures read first to last: the trend, then the 30-day and all-time averages; the holo ones after. */
+const CARDMARKET_FIELDS = ['trend', 'avg30', 'avg', 'trend-holo', 'avg30-holo', 'avg-holo'];
+/** International promo sets ("SVP", "MEP"), whose Spanish listing often has no image. */
+const PROMO_SET = /^[A-Z]+P$/;
 /** The TCGplayer variant read first: the one a plain listing of the card most likely is. */
 const VARIANTS = ['holofoil', 'normal', 'reverse-holofoil'];
 /** A series id as the catalog's era: Japanese "M" is the international Mega Evolution era. */
@@ -105,9 +117,11 @@ export function imageOf(base: string | undefined): string | null {
   return base ? `${base}/high.webp` : null;
 }
 
+const categoryOf = (card: ApiCard | null) => (card?.category ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /** TCGdex writes the category "Pokemon" in English and Japanese and "Pokémon" in Spanish. */
 function isPokemon(card: ApiCard | null): boolean {
-  return (card?.category ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() === 'pokemon';
+  return categoryOf(card) === 'pokemon';
 }
 
 /** The catalog filters a card record gives: its Pokémon (English species name), colour, style and rarity. */
@@ -123,21 +137,55 @@ export function attributesOf(card: ApiCard | null): { pokemon: string | null; co
   };
 }
 
-/** TCGplayer's market price (else mid) of the first variant that has one, in USD cents, and the date it was updated. */
-export function tcgplayerPriceOf(card: ApiCard | null): { usdCents: number; observedAt: string | null } | null {
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * When a platform last updated a price (decision log Impl-2 #54): its own instant when it writes one, capped at `nowMs`
+ * since a price is never observed in the future; a bare date reads as noon in Bogotá (17:00 UTC). Cutting an instant to
+ * midnight UTC would put it on the day before in Colombia, both on the page and in the ECB and TRM rate it converts at.
+ */
+export function observedInstant(updated: unknown, nowMs = Number.POSITIVE_INFINITY): string | null {
+  if (typeof updated !== 'string') return null;
+  const ms = INSTANT.test(updated) ? Date.parse(updated) : Number.NaN;
+  if (Number.isFinite(ms)) return new Date(Math.min(ms, nowMs)).toISOString();
+  const day = isoDate(updated);
+  return day ? `${day}T17:00:00.000Z` : null;
+}
+
+/** TCGplayer's market price (else mid) of the first variant that has one, in USD cents, and when it was updated. */
+export function tcgplayerPriceOf(card: ApiCard | null, nowMs = Number.POSITIVE_INFINITY): { usdCents: number; observedAt: string | null } | null {
   const tcgplayer = card?.pricing?.tcgplayer;
   if (!tcgplayer) return null;
   const variants = VARIANTS.map((v) => tcgplayer[v]).filter((p): p is TcgplayerVariant => typeof p === 'object' && p !== null);
   const usd = variants.map((p) => p.marketPrice).find((p) => typeof p === 'number' && p >= 0)
     ?? variants.map((p) => p.midPrice).find((p) => typeof p === 'number' && p >= 0);
   if (typeof usd !== 'number') return null;
-  const observed = isoDate(typeof tcgplayer.updated === 'string' ? tcgplayer.updated : undefined);
-  return { usdCents: Math.round(usd * 100), observedAt: observed ? `${observed}T00:00:00Z` : null };
+  return { usdCents: Math.round(usd * 100), observedAt: observedInstant(tcgplayer.updated, nowMs) };
+}
+
+/**
+ * Cardmarket's price of the card in euro cents (decision log Impl-2 #54): the first positive figure of CARDMARKET_FIELDS,
+ * observed when Cardmarket last updated it. Null without a euro figure.
+ */
+export function cardmarketPriceOf(card: ApiCard | null, nowMs = Number.POSITIVE_INFINITY): { eurCents: number; observedAt: string | null } | null {
+  const cardmarket = card?.pricing?.cardmarket;
+  if (!cardmarket || (cardmarket.unit !== undefined && cardmarket.unit !== 'EUR')) return null;
+  const eur = CARDMARKET_FIELDS.map((f) => cardmarket[f]).find((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+  if (eur === undefined) return null;
+  return { eurCents: Math.round(eur * 100), observedAt: observedInstant(cardmarket.updated, nowMs) };
+}
+
+/** A row's image: its own listing's; a Spanish promo or Energy without one takes the English record's (never a Japanese row). */
+function imageFor(segment: Segment, brief: ApiCardBrief, record: ApiCard | null): string | null {
+  const own = imageOf(brief.image);
+  if (own !== null || segment.language !== 'es') return own;
+  return PROMO_SET.test(segment.setCode) || categoryOf(record) === 'energy' ? imageOf(record?.image) : null;
 }
 
 /** One printing as a feed row. `record` is the card record its attributes come from (English for a Spanish row). */
-export function rowOf(segment: Segment, brief: ApiCardBrief, record: ApiCard | null): FeedSourceRow {
-  const price = segment.language === 'en' ? tcgplayerPriceOf(record) : null;
+export function rowOf(segment: Segment, brief: ApiCardBrief, record: ApiCard | null, nowMs = Number.POSITIVE_INFINITY): FeedSourceRow {
+  const price = segment.language === 'en' ? tcgplayerPriceOf(record, nowMs) : null;
+  const eur = cardmarketPriceOf(record, nowMs);
   return {
     externalKey: `tcgdex-${segment.language}-${brief.id}`,
     language: segment.language,
@@ -147,11 +195,14 @@ export function rowOf(segment: Segment, brief: ApiCardBrief, record: ApiCard | n
     kind: 'card',
     eraCode: segment.era,
     ...attributesOf(record),
-    imageUrl: imageOf(brief.image),
+    imageUrl: imageFor(segment, brief, record),
     usdCents: price?.usdCents ?? null,
-    // A price without TCGplayer's date is observed at the batch's now (validateRow).
+    // A price without its platform's date is observed at the batch's now (validateRow).
     observedAt: price?.observedAt ?? null,
     priceSource: price ? PRICE_SOURCE : null,
+    eurCents: eur?.eurCents ?? null,
+    eurObservedAt: eur?.observedAt ?? null,
+    eurPriceSource: eur ? EUR_PRICE_SOURCE : null,
   };
 }
 
@@ -226,7 +277,7 @@ export class TcgdexFeed implements CatalogFeedSource {
     // A Spanish printing reads the English record of its id; the others their own.
     const recordKey = (p: (typeof picked)[number]) => `${p.segment.language === 'ja' ? 'ja' : 'en'}/${p.brief.id}`;
     await mapLimit([...new Set(picked.map(recordKey))], this.concurrency, (key) => this.record(key));
-    const rows = picked.map((p) => ({ rowNumber: p.rowNumber, row: rowOf(p.segment, p.brief, this.records.get(recordKey(p)) ?? null) }));
+    const rows = picked.map((p) => ({ rowNumber: p.rowNumber, row: rowOf(p.segment, p.brief, this.records.get(recordKey(p)) ?? null, this.now()) }));
     const last = picked.at(-1)?.rowNumber ?? cursor;
     return { rows, done: last >= plan.totalRows };
   }

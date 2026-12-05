@@ -7,6 +7,7 @@ import { createAuth, type Auth } from '../../src/server/auth.js';
 import { DatosGovTrm } from '../../src/modules/catalog/infra/datos-gov-trm.js';
 import { PokemonTcgFeed } from '../../src/modules/catalog/infra/pokemontcg.js';
 import { ScrydexFeed } from '../../src/modules/catalog/infra/scrydex.js';
+import { EcbRates } from '../../src/modules/catalog/infra/ecb.js';
 import { TcgdexFeed } from '../../src/modules/catalog/infra/tcgdex.js';
 import { ClamAvScanner } from '../../src/server/adapters/clamav.js';
 import { ResendEmailSender } from '../../src/server/adapters/resend-email.js';
@@ -17,18 +18,18 @@ import { betterAuthSessions } from '../../src/server/sessions.js';
 import { loadConfig } from '../../src/shared-kernel/config.js';
 import { serveTrpc } from '../../src/server/trpc/init.js';
 import type { ErrorBody } from '../../src/shared-kernel/explanation.js';
-import type { CatalogFeedSource, FxRateSource, MalwareScanner, ObjectStorage } from '../../src/shared-kernel/external.js';
+import type { CatalogFeedSource, EurRateSource, FxRateSource, MalwareScanner, ObjectStorage } from '../../src/shared-kernel/external.js';
 import type { Clock } from '../../src/shared-kernel/ports.js';
 import { createLogger } from '../../src/shared-kernel/regulated.js';
-import { consoleEmailSender, devAdaptersEnabled, fileCatalogFeed, fixtureFx, LocalObjectStorage, passThroughScanner } from './dev-adapters.js';
+import { consoleEmailSender, devAdaptersEnabled, fileCatalogFeed, fixtureEur, fixtureFx, LocalObjectStorage, passThroughScanner } from './dev-adapters.js';
+
+export const systemClock: Clock = { now: () => new Date() };
 
 /** BE-2: the development adapters, when TEZG_DEV_ADAPTERS=1 (refused in production); else the ports stay unwired. */
 const dev = devAdaptersEnabled()
-  ? { storage: new LocalObjectStorage(), scanner: passThroughScanner, feed: fileCatalogFeed, fx: fixtureFx, email: consoleEmailSender }
+  ? { storage: new LocalObjectStorage(), scanner: passThroughScanner, feed: fileCatalogFeed, fx: fixtureFx, eurFx: fixtureEur(() => systemClock.now()), email: consoleEmailSender }
   : null;
-if (dev) console.log('[dev-adapters] local storage, pass-through scanner, console mail, file catalog feed and fixture TRM are on');
-
-export const systemClock: Clock = { now: () => new Date() };
+if (dev) console.log('[dev-adapters] local storage, pass-through scanner, console mail, file catalog feed, fixture TRM and EUR rate are on');
 const log = createLogger((line) => console.error(line));
 
 let app: ReturnType<typeof compose> | undefined;
@@ -50,9 +51,10 @@ function appAuth(): Auth {
 /**
  * The real adapters, when configured: the catalog feed (TCGdex #53, pokemontcg.io or Scrydex) and TRM source (decision
  * log Impl-2 #51), and object storage on R2, the clamd scanner (#52). Each one set wins over its dev adapter; unset, the dev
- * adapter (TEZG_DEV_ADAPTERS=1) or nothing binds the port.
+ * adapter (TEZG_DEV_ADAPTERS=1) or nothing binds the port. The ECB's EUR/USD rates (#54) come with the TCGdex feed, the
+ * one source quoting Cardmarket's euros; the ECB file is public and keyless, so nothing configures it.
  */
-function realSources(): { feed?: CatalogFeedSource; fx?: FxRateSource; storage?: ObjectStorage; scanner?: MalwareScanner } {
+function realSources(): { feed?: CatalogFeedSource; fx?: FxRateSource; eurFx?: EurRateSource; storage?: ObjectStorage; scanner?: MalwareScanner } {
   const { catalogSource: c, fxSource, storage: s, scanner } = loadConfig();
   const feed = c?.kind === 'tcgdex'
     ? new TcgdexFeed({ series: c.series, seriesJa: c.seriesJa, languages: c.languages, setIds: c.setIds, now: () => systemClock.now().getTime() })
@@ -61,6 +63,7 @@ function realSources(): { feed?: CatalogFeedSource; fx?: FxRateSource; storage?:
       : c ? new PokemonTcgFeed({ setIds: c.setIds, apiKey: c.apiKey }) : null;
   return {
     ...(feed ? { feed } : {}),
+    ...(c?.kind === 'tcgdex' ? { eurFx: new EcbRates() } : {}),
     ...(fxSource ? { fx: new DatosGovTrm({ appToken: fxSource.appToken }) } : {}),
     ...(s ? {
       storage: new S3ObjectStorage({
@@ -79,7 +82,7 @@ export function application(): ReturnType<typeof compose> {
     const auth = appAuth();
     app = compose({
       pool: db().pool, clock: systemClock, sessions: betterAuthSessions(auth), ipHmacKey, jobsSecret, log, auth,
-      ...(dev ? { storage: dev.storage, scanner: dev.scanner, feed: dev.feed, fx: dev.fx } : {}),
+      ...(dev ? { storage: dev.storage, scanner: dev.scanner, feed: dev.feed, fx: dev.fx, eurFx: dev.eurFx } : {}),
       ...realSources(),
       // Scan to list (decision log Impl-2 #49): no card model is deployed yet, so no `recognizer` is bound and scans
       // name no card. A trained model plugs in here as a `CardRecognizer` (src/shared-kernel/external.ts).
