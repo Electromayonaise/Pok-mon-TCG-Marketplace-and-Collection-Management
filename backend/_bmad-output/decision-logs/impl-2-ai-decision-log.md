@@ -1436,3 +1436,22 @@
 - **Artifact changed:** `catalog/infra/pg.ts` and `catalog/application/cat.v2-twins.test.ts`.
 - **Decided by:** Mateo Rubio, on behalf of both.
 
+### 62. The PDF check reads decode parameters held in another object, and the short stream keys, as unreadable (fix)
+
+- **Phase:** implementation, after #61. An automated security review of #60 found two more ways an object stream could get past the check:
+  - `/DecodeParms 9 0 R` was read as "no predictor", so the check inflated the stream raw, while a reader applies the predictor and sees other bytes;
+  - lenient readers such as pdf.js take `/F` and `/DP` in a stream dictionary as `/Filter` and `/DecodeParms`. An object stream that named its filter only as `/F /FlateDecode` was treated as unfiltered and skipped.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **Decode parameters in another object count as a predictor,** so an object stream with them is refused: the check fails closed.
+  - **Any stream keyed `/F`, `/DP`, `/FFilter` or `/FDecodeParms` is refused.** That covers the short spellings and the external-file keys alike, so no stream is read two ways.
+- **Agent default:**
+  - **Refused, not read.** These keys could be read under both spellings instead, but ordinary documents use none of them in a stream, so refusing is simpler and closes the question.
+  - **An object stream with no filter still passes,** because its bytes are plain in the raw text, which is checked first.
+- **Evidence:**
+  - `sanitizer.test.ts`, 36 tests. Both new ones failed before the change.
+  - **The same 945 local PDFs as #60,** the #60 check against this one: no verdict changed.
+  - `npm run test:ci`.
+- **Artifact changed:** `server/adapters/sanitizer.ts` and its test.
+- **Decided by:** Martín, on behalf of both.
+

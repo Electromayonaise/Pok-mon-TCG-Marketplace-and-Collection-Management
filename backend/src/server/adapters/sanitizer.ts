@@ -229,13 +229,16 @@ function findStreams(text: string): StreamFound[] {
   return streams;
 }
 
+const SHORT_OR_EXTERNAL = ['F', 'DP', 'FFilter', 'FDecodeParms'] as const;
 const names = (value: Value | undefined): string[] | null => {
   if (value === undefined) return [];
   if (value.t === 'name') return [value.v];
   if (value.t === 'array' && value.items.every((v) => v.t === 'name')) return value.items.map((v) => (v as { v: string }).v);
   return null;
 };
+// Parameters in another object cannot be read here, so they count as a predictor: the check fails closed.
 const usesPredictor = (value: Value | undefined): boolean => {
+  if (value?.t === 'ref') return true;
   if (value?.t === 'array') return value.items.some(usesPredictor);
   if (value?.t !== 'dict') return false;
   const predictor = value.entries.get('Predictor');
@@ -246,8 +249,9 @@ const usesPredictor = (value: Value | undefined): boolean => {
  * Checks a PDF: the raw bytes, then every stream decoded. A stream without a filter is already in the raw text; a
  * FlateDecode stream is inflated whole and checked. Only an object stream can hold the dictionaries that name actions,
  * and readers find one by its `/First` key, so a stream with `/First`, `/Extends` or `/Type /ObjStm` that is not plain
- * FlateDecode without a predictor is refused. Any other filter is skipped: images, fonts and page content cannot carry
- * actions.
+ * FlateDecode without a predictor is refused, and so is any stream keyed /F, /DP, /FFilter or /FDecodeParms. An
+ * object stream with no filter is plain in the raw text, which is checked first. Any other filter is skipped: images,
+ * fonts and page content cannot carry actions.
  */
 export function inspectPdf(bytes: Uint8Array, maxInflated = MAX_PDF_INFLATED): { ok: true } | { ok: false; reason: string } {
   const text = Buffer.from(bytes).toString('latin1');
@@ -262,6 +266,9 @@ export function inspectPdf(bytes: Uint8Array, maxInflated = MAX_PDF_INFLATED): {
   }
   let budget = maxInflated;
   for (const { dict, start, end } of streams) {
+    // Lenient readers take /F and /DP as /Filter and /DecodeParms in a stream too, and /FFilter names how an external
+    // file decodes; ordinary documents use none of them, so any one is refused rather than read two ways (#62).
+    if (SHORT_OR_EXTERNAL.some((key) => dict.has(key))) return { ok: false, reason: 'a stream with /F, /DP, /FFilter or /FDecodeParms' };
     const filters = names(dict.get('Filter'));
     if (filters === null) return { ok: false, reason: 'a stream whose filter is not a name' };
     const type = dict.get('Type');

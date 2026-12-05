@@ -142,6 +142,20 @@ describe('PDFs', () => {
       expect(inspectPdf(predicted)).toEqual({ ok: false, reason: 'an object stream filtered with FlateDecode and a predictor' });
     });
 
+    it('refuses an object stream whose decode parameters sit in another object (decision log Impl-2 #62)', () => {
+      const packed = zlib.deflateSync(Buffer.from('3 0 << /S /JavaScript /JS (app.alert(1)) >>'));
+      const doc = pdf(CATALOG, '9 0 obj << /Predictor 12 /Columns 4 >> endobj', stream(4, '/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /DecodeParms 9 0 R', packed));
+      expect(inspectPdf(doc)).toEqual({ ok: false, reason: 'an object stream filtered with FlateDecode and a predictor' });
+    });
+
+    it('refuses the short spellings /F and /DP that lenient readers take as /Filter and /DecodeParms (decision log Impl-2 #62)', () => {
+      const packed = zlib.deflateSync(Buffer.from('3 0 << /S /JavaScript /JS (app.alert(1)) >>'));
+      const short = pdf(CATALOG, stream(4, '/Type /ObjStm /N 1 /First 4 /F /FlateDecode', packed));
+      expect(inspectPdf(short)).toEqual({ ok: false, reason: 'a stream with /F, /DP, /FFilter or /FDecodeParms' });
+      const dp = pdf(CATALOG, stream(4, '/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /DP << /Predictor 12 /Columns 4 >>', packed));
+      expect(inspectPdf(dp)).toEqual({ ok: false, reason: 'a stream with /F, /DP, /FFilter or /FDecodeParms' });
+    });
+
     it('refuses a stream keyword not followed by CRLF or LF', () => {
       const body = zlib.deflateSync(Buffer.from('3 0 << /S /JavaScript >>'));
       for (const eol of ['\r', ' ', '\t']) {
