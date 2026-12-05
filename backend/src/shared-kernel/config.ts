@@ -60,7 +60,9 @@ const Env = z.object({
   S3_REGION: blankIsUnset(z.string()),
   S3_ACCESS_KEY_ID: blankIsUnset(z.string()),
   S3_SECRET_ACCESS_KEY: blankIsUnset(z.string()),
-  // The malware scanner: a clamd daemon reachable over TCP.
+  // The upload scanner: `sanitize` re-encodes images and checks PDFs in process (Impl-2 #58, free); `clamav` asks a clamd
+  // daemon reachable over TCP (#52).
+  TEZG_SCANNER: blankIsUnset(z.enum(['sanitize', 'clamav'])),
   CLAMAV_HOST: blankIsUnset(z.string()),
   CLAMAV_PORT: blankIsUnset(z.string().regex(/^[0-9]+$/, 'must be a port number').transform(Number).pipe(z.number().int().min(1).max(65535))),
   // Verification email through Resend: the API key and a sender on a verified domain ("TEZG <no-responder@tezg.co>").
@@ -78,6 +80,7 @@ const Env = z.object({
   if (e.TEZG_STORAGE === 's3') {
     for (const name of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const) need(name, 'TEZG_STORAGE=s3');
   }
+  if (e.TEZG_SCANNER === 'clamav') need('CLAMAV_HOST', 'TEZG_SCANNER=clamav');
   if (e.RESEND_API_KEY) need('EMAIL_FROM', 'RESEND_API_KEY');
 });
 
@@ -97,8 +100,8 @@ export type AppConfig = Readonly<{
   fxSource: { kind: 'datos-gov'; appToken: string | null } | null;
   /** Object storage (Impl-2 #52); null leaves the port to the dev adapter or unwired. */
   storage: { kind: 's3'; endpoint: string; bucket: string; region: string; accessKeyId: string; secretAccessKey: string } | null;
-  /** The clamd scanner (Impl-2 #52); null leaves the port to the dev adapter or unwired. */
-  scanner: { kind: 'clamav'; host: string; port: number } | null;
+  /** The upload scanner: in-process sanitizing (Impl-2 #58) or clamd (#52); null leaves the port to the dev adapter or unwired. */
+  scanner: { kind: 'sanitize' } | { kind: 'clamav'; host: string; port: number } | null;
   /** Verification email (Impl-2 #52); null leaves it to the dev console sender or unwired. */
   email: { kind: 'resend'; apiKey: string; from: string } | null;
 }>;
@@ -122,7 +125,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     storage: e.TEZG_STORAGE === 's3'
       ? { kind: 's3', endpoint: e.S3_ENDPOINT!, bucket: e.S3_BUCKET!, region: e.S3_REGION ?? 'auto', accessKeyId: e.S3_ACCESS_KEY_ID!, secretAccessKey: e.S3_SECRET_ACCESS_KEY! }
       : null,
-    scanner: e.CLAMAV_HOST ? { kind: 'clamav', host: e.CLAMAV_HOST, port: e.CLAMAV_PORT ?? 3310 } : null,
+    scanner: e.TEZG_SCANNER === 'sanitize'
+      ? { kind: 'sanitize' }
+      : e.TEZG_SCANNER === 'clamav' ? { kind: 'clamav', host: e.CLAMAV_HOST!, port: e.CLAMAV_PORT ?? 3310 } : null,
     email: e.RESEND_API_KEY ? { kind: 'resend', apiKey: e.RESEND_API_KEY, from: e.EMAIL_FROM! } : null,
   };
 }

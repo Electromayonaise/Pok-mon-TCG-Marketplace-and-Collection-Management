@@ -1296,3 +1296,37 @@
   - `epics.source.mjs`, `epics.md`;
   - `server/trpc/router.test.ts`, `test-artifacts/fitness/sys_fitness.test.ts`.
 - **Decided by:** Mateo Rubio, on behalf of both.
+
+### 58. Uploads are checked in process: images re-encoded with sharp, PDFs refused when they carry active content; ClamAV leaves production (decision)
+
+- **Phase:** implementation, after #57. The free stack (#55) has no server where clamd could keep its signatures in memory: it needs about 2 GB, the largest line of #52's bill. The agent offered four ways to keep AD-SYS-8 rules 6–7 for free, and the pair chose "Imágenes recodificadas + PDF".
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - New adapter `SanitizingScanner` (`server/adapters/sanitizer.ts`) behind the same `MalwareScanner` port. It looks for no signatures; it removes what an upload could carry.
+  - **Images (JPEG, PNG):**
+    - decoded and re-encoded in their own format with sharp. The rendition is returned as `sanitized`, which the four upload flows already store in place of the original;
+    - it drops trailing bytes (polyglots), EXIF, GPS and comments, and applies the EXIF orientation first;
+    - refused when the bytes do not decode as the declared format, decode only in part, or exceed 40 megapixels (decompression bombs).
+  - **PDFs:**
+    - kept byte for byte, still served as attachments (#52);
+    - refused when any name in the raw file, or in any FlateDecode stream once inflated, is one of: `JavaScript`, `JS`, `OpenAction`, `AA`, `Launch`, `EmbeddedFile`, `EmbeddedFiles`, `RichMedia`, `XFA`, `SubmitForm`, `ImportData`, or `Encrypt`;
+    - names are compared after decoding their `#xx` escapes and with NUL as a delimiter, as a viewer reads them;
+    - also refused: an object stream in a filter the check cannot decode, a corrupt deflate stream, and decoded streams past 64 MB in total.
+  - The leading magic must match the declared type before anything is decoded, as with ClamAV.
+  - `TEZG_SCANNER` selects the adapter: `sanitize` for production, or `clamav` with `CLAMAV_HOST` for anyone who runs clamd. A `CLAMAV_HOST` alone selects nothing. `sharp` 0.35.6 joins the approved dependencies; it was already installed as a dependency of `next` and runs on Vercel.
+- **Known limits:**
+  - Known malware hidden in a PDF's page content or fonts is not recognised; it cannot run without the scripting and action features the check refuses.
+  - A PDF that legitimately uses forms or attachments is refused. Bank receipts and identity documents do not need them.
+  - Re-encoding a JPEG at quality 90 changes its bytes, so a seller's original file is not what buyers download.
+- **Agent default:** the extra names `JS`, `EmbeddedFiles`, `SubmitForm`, `ImportData` and `Encrypt` beyond the pair's list, because each one is how a listed feature is written, or hides the file from the check.
+- **Evidence:**
+  - `sanitizer.test.ts`, 21 tests:
+    - a polyglot PNG loses its appended script;
+    - a JPEG loses its EXIF;
+    - mismatched, undecodable, truncated and oversized images are refused;
+    - each forbidden name is refused, including hex-escaped and NUL-ended names and a script packed in a compressed object stream;
+    - an LZW object stream, corrupt deflate and a deflate bomb are refused;
+    - plain PDFs pass, with compressed page content and JPEG image streams.
+  - `config.test.ts` covers the selection rules. `npm run test:ci`.
+- **Artifact changed:** `server/adapters/sanitizer.ts` and its test, `shared-kernel/config.ts` and its test, `app/_server/runtime.ts`, `.env.example`, `scripts/check-deps.mjs`, `package.json`, `package-lock.json`.
+- **Decided by:** Martín, on behalf of both.

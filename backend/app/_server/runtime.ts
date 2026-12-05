@@ -10,6 +10,7 @@ import { ScrydexFeed } from '../../src/modules/catalog/infra/scrydex.js';
 import { EcbRates } from '../../src/modules/catalog/infra/ecb.js';
 import { TcgdexFeed } from '../../src/modules/catalog/infra/tcgdex.js';
 import { ClamAvScanner } from '../../src/server/adapters/clamav.js';
+import { SanitizingScanner } from '../../src/server/adapters/sanitizer.js';
 import { ResendEmailSender } from '../../src/server/adapters/resend-email.js';
 import { S3ObjectStorage } from '../../src/server/adapters/s3-storage.js';
 import { compose } from '../../src/server/composition.js';
@@ -50,7 +51,7 @@ function appAuth(): Auth {
 
 /**
  * The real adapters, when configured: the catalog feed (TCGdex #53, pokemontcg.io or Scrydex) and TRM source (decision
- * log Impl-2 #51), and object storage on R2, the clamd scanner (#52). Each one set wins over its dev adapter; unset, the dev
+ * log Impl-2 #51), and object storage on R2, the upload scanner (in-process sanitizing #58, or clamd #52). Each one set wins over its dev adapter; unset, the dev
  * adapter (TEZG_DEV_ADAPTERS=1) or nothing binds the port. The ECB's EUR/USD rates (#54) come with the TCGdex feed, the
  * one source quoting Cardmarket's euros; the ECB file is public and keyless, so nothing configures it.
  */
@@ -71,7 +72,7 @@ function realSources(): { feed?: CatalogFeedSource; fx?: FxRateSource; eurFx?: E
         credentials: { accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey }, now: () => systemClock.now(),
       }),
     } : {}),
-    ...(scanner ? { scanner: new ClamAvScanner({ host: scanner.host, port: scanner.port }) } : {}),
+    ...(scanner ? { scanner: scanner.kind === 'sanitize' ? new SanitizingScanner() : new ClamAvScanner({ host: scanner.host, port: scanner.port }) } : {}),
   };
 }
 

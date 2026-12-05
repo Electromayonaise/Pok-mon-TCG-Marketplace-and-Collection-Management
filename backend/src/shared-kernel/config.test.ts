@@ -64,15 +64,20 @@ describe('loadConfig', () => {
       TEZG_STORAGE: 's3', S3_ENDPOINT: 'https://acct.r2.cloudflarestorage.com', S3_BUCKET: 'tezg-prod',
       S3_ACCESS_KEY_ID: 'id', S3_SECRET_ACCESS_KEY: 'secret',
     };
-    const config = loadConfig({ ...valid, ...r2, CLAMAV_HOST: 'clamav', RESEND_API_KEY: 're_x', EMAIL_FROM: 'TEZG <no-responder@tezg.co>' });
+    const config = loadConfig({ ...valid, ...r2, TEZG_SCANNER: 'clamav', CLAMAV_HOST: 'clamav', RESEND_API_KEY: 're_x', EMAIL_FROM: 'TEZG <no-responder@tezg.co>' });
     expect(config.storage).toEqual({ kind: 's3', endpoint: r2.S3_ENDPOINT, bucket: 'tezg-prod', region: 'auto', accessKeyId: 'id', secretAccessKey: 'secret' });
     expect(config.scanner).toEqual({ kind: 'clamav', host: 'clamav', port: 3310 });
     expect(config.email).toEqual({ kind: 'resend', apiKey: 're_x', from: 'TEZG <no-responder@tezg.co>' });
-    expect(loadConfig({ ...valid, CLAMAV_HOST: 'scan', CLAMAV_PORT: '3311' }).scanner?.port).toBe(3311);
+    expect(loadConfig({ ...valid, TEZG_SCANNER: 'clamav', CLAMAV_HOST: 'scan', CLAMAV_PORT: '3311' }).scanner).toEqual({ kind: 'clamav', host: 'scan', port: 3311 });
+    // Impl-2 #58: the in-process sanitizer needs nothing else; clamd needs its host, and a host alone selects nothing.
+    expect(loadConfig({ ...valid, TEZG_SCANNER: 'sanitize' }).scanner).toEqual({ kind: 'sanitize' });
+    expect(loadConfig({ ...valid, CLAMAV_HOST: 'scan' }).scanner).toBeNull();
+    expect(() => loadConfig({ ...valid, TEZG_SCANNER: 'clamav' })).toThrow(/CLAMAV_HOST: is required with TEZG_SCANNER=clamav/);
+    expect(() => loadConfig({ ...valid, TEZG_SCANNER: 'virustotal' })).toThrow(/TEZG_SCANNER/);
     expect(() => loadConfig({ ...valid, ...r2, S3_SECRET_ACCESS_KEY: '' })).toThrow(/S3_SECRET_ACCESS_KEY: is required with TEZG_STORAGE=s3/);
     expect(() => loadConfig({ ...valid, ...r2, S3_BUCKET: 'Bad_Bucket' })).toThrow(/S3_BUCKET/);
     expect(() => loadConfig({ ...valid, RESEND_API_KEY: 're_x' })).toThrow(/EMAIL_FROM: is required with RESEND_API_KEY/);
-    expect(() => loadConfig({ ...valid, CLAMAV_HOST: 'scan', CLAMAV_PORT: '70000' })).toThrow(/CLAMAV_PORT/);
+    expect(() => loadConfig({ ...valid, TEZG_SCANNER: 'clamav', CLAMAV_HOST: 'scan', CLAMAV_PORT: '70000' })).toThrow(/CLAMAV_PORT/);
   });
 
   it('names every missing or malformed variable in one error', () => {
