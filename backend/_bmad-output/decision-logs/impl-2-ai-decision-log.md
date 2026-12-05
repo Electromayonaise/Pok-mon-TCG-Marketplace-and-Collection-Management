@@ -1455,3 +1455,39 @@
 - **Artifact changed:** `server/adapters/sanitizer.ts` and its test.
 - **Decided by:** Martín, on behalf of both.
 
+### 63. Phase 2 frontend: language, "Name #number", a holo for full art, each platform's price with both rates, a price history and the image notices (feature)
+
+- **Phase:** implementation, after #62, in tezg-frontend. It uses the API of #57 and the twins of #56 and #61.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **Catalog:** each card is labelled with its language, can be filtered by it, and is titled "Name #number".
+  - **Card page:**
+    - **Holographic finish** on full-art rarities only.
+    - **Language and rarity tags.**
+    - **"Precio en cada plataforma":** a table with each platform's published price, the price in pesos, how it is computed (EUR → USD at the ECB rate of its day, then USD → COP at the TRM of its day) and the date. A Spanish card's Cardmarket price is labelled "todos los idiomas".
+    - **Price history:** a step line per platform, each price held until the next observation. The latest price is labelled at the right edge, and "Ver como tabla" lists every observation. CRT/VHS draws the same line in block characters, sampled at 80 even times across the window, so its columns follow time as the SVG does.
+    - **Image notice:** a Japanese or Spanish card showing an English picture says so and links to PriceCharting, plus the English card when the image is a twin. A card with no picture at all gets the notice and the link too.
+  - **Contract:** `contract/openapi.yaml` and `schema.gen.ts` take the #57 fields.
+- **Agent default:**
+  - **TCGplayer on a Spanish card** is labelled "versión en inglés", because TCGplayer prices only the English printing.
+  - **History periods are 30, 90 and 365 days.** Seven days was dropped: the catalog refreshes daily, so a week shows a few points at most.
+  - **The block chart's type** is scaled with a 0.72 advance per character (Martian Mono advances about 0.70 em), so its 80 columns fit the chart's width. With 0.62, the last columns fell past the right edge.
+  - **`catalog-refresh`** joins the dev job runner (tick and daily-morning), so the catalog can be refreshed locally.
+- **Evidence:**
+  - `npm run gate` in tezg-frontend (exit 0). `catalog.test.ts` has 8 tests for title, holo, price scope, conversion steps and the PriceCharting link.
+  - **Screenshots on localhost:5173:**
+    - the catalog in Spanish;
+    - a Spanish card with its own image, holo, "todos los idiomas" and both steps;
+    - an English Special Illustration Rare with both platforms;
+    - the classic look's SVG chart;
+    - mobile at 375 px with no horizontal overflow;
+    - the Japanese M2a-228 with no picture, the notice and the link.
+  - Console: 0 errors, 0 warnings.
+- **Artifact changed (tezg-frontend):**
+  - `contract/openapi.yaml` and `src/api/schema.gen.ts`;
+  - `src/api/catalog.ts` and its test;
+  - `src/lib/format.ts`;
+  - `src/features/catalog/CardDetailPage.tsx` and `CatalogPage.tsx`;
+  - `src/features/dev/DevPages.tsx`;
+  - `src/ui/patterns/PriceHistoryChart.tsx` (new), `src/ui/ascii/AsciiArt.tsx` and the patterns and page CSS.
+- **Decided by:** Mateo Rubio, on behalf of both.
