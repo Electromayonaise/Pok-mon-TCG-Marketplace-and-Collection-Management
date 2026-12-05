@@ -189,6 +189,21 @@ describe('IdnServiceV2.getContactCard / getDisplayNames', () => {
   });
 });
 
+describe('IdnServiceV2.setPreferences (decision log Impl-2 #67)', () => {
+  it('writes both languages and stamps updatedAt from the clock', async () => {
+    await user(db, { id: id('camila') });
+    expect(await idn().setPreferences({ userId: id('camila'), uiLanguage: 'en', setNameLanguage: 'es' })).toEqual({ preferences: { uiLanguage: 'en', setNameLanguage: 'es' } });
+    const [row] = await rows(db, 'User', 'id = $1', [id('camila')]);
+    expect(row).toMatchObject({ uiLanguage: 'en', setNameLanguage: 'es' });
+    expect(new Date(row!.updatedAt as string).toISOString()).toBe(T0);
+  });
+
+  it('a session whose User row is gone is NotAuthenticated (401), citing an AD', async () => {
+    const error = await caught(() => idn().setPreferences({ userId: id('ghost'), uiLanguage: 'en', setNameLanguage: 'en' }));
+    explainAssert(error, { code: 'NotAuthenticated', rule: 'AD-IDN-3', inputs: { account: null } });
+  });
+});
+
 describe('completeIndividualProfile — free text (contracts.md §0.3, decision log Impl-1 #38)', () => {
   it('a display name of spaces and a city with a NUL are one RequestValidationFailed, and no track is claimed', async () => {
     await user(db, { id: id('valentina') });

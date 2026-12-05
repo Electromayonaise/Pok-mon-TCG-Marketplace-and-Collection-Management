@@ -349,6 +349,91 @@ paths:
                 type: "object"
                 additionalProperties: false
                 properties: {}
+  "/api/trpc/access.setPreferences":
+    post:
+      operationId: "access_setPreferences"
+      summary: "IDN-3.preferences setPreferences (contracts.md §1)"
+      tags:
+        - "access"
+      x-procedure-builder: "authed"
+      x-actor-fields-from-session:
+        - "userId"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Success: the tRPC result envelope."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "result"
+                properties:
+                  result:
+                    type: "object"
+                    required:
+                      - "data"
+                    properties:
+                      data:
+                        "$ref": "#/components/schemas/SetPreferencesResponse"
+        "400":
+          description: "Refusal: RequestValidationFailed."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "RequestValidationFailed"
+                          httpStatus:
+                            const: 400
+        "401":
+          description: "Refusal: NotAuthenticated."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "NotAuthenticated"
+                          httpStatus:
+                            const: 401
+        "500":
+          "$ref": "#/components/responses/Unexpected"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                uiLanguage:
+                  "$ref": "#/components/schemas/UiLanguage"
+                setNameLanguage:
+                  "$ref": "#/components/schemas/SetNameLanguage"
+              required:
+                - "uiLanguage"
+                - "setNameLanguage"
   "/api/trpc/verification.submit":
     post:
       operationId: "verification_submit"
@@ -14777,6 +14862,8 @@ components:
           type: "object"
           additionalProperties:
             type: "boolean"
+        preferences:
+          "$ref": "#/components/schemas/UserPreferences"
       required:
         - "userId"
         - "displayName"
@@ -14785,6 +14872,7 @@ components:
         - "sellerKind"
         - "verification"
         - "capabilities"
+        - "preferences"
     GetMyApplicationStatusResponse:
       type: "object"
       additionalProperties: false
@@ -16555,6 +16643,19 @@ components:
       required:
         - "muted"
         - "decision"
+    SetNameLanguage:
+      type: "string"
+      enum:
+        - "en"
+        - "es"
+    SetPreferencesResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        preferences:
+          "$ref": "#/components/schemas/UserPreferences"
+      required:
+        - "preferences"
     SetRejectionReasonActiveResponse:
       type: "object"
       additionalProperties: false
@@ -16752,6 +16853,11 @@ components:
         - "offeredItems"
         - "cashCop"
         - "requestedQty"
+    UiLanguage:
+      type: "string"
+      enum:
+        - "es"
+        - "en"
     UnhideReviewResponse:
       "$ref": "#/components/schemas/HideReviewResponse"
     UpdatePaymentInstructionsResponse:
@@ -16807,6 +16913,17 @@ components:
       required:
         - "code"
         - "changed"
+    UserPreferences:
+      type: "object"
+      additionalProperties: false
+      properties:
+        uiLanguage:
+          "$ref": "#/components/schemas/UiLanguage"
+        setNameLanguage:
+          "$ref": "#/components/schemas/SetNameLanguage"
+      required:
+        - "uiLanguage"
+        - "setNameLanguage"
     ValuationHistoryResponse:
       type: "object"
       additionalProperties: false

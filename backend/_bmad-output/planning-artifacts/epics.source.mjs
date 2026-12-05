@@ -155,7 +155,7 @@ export default {
         {
           title: 'Trace capabilities for admins and answer neighbours\' identity queries', kind: 'Supporting',
           as: 'As an admin, I want to trace why an account holds each capability, audited, so that support can explain access without reading legal data.',
-          ops: ['IDN-3', 'IDN-3.me', 'S-FR-IDN-6.kinds', 'S-FR-IDN-6.target', 'P-IDN.contact', 'P-IDN.names'], tests: ['IDN-3.Q1', 'IDN-3.Q2', 'IDN-3.P2', 'IDN-3.I1', 'IDN-3.I3', 'S-FR-IDN-6.h', 'S-FR-IDN-6.f', 'P-IDN.contact.h', 'P-IDN.names.h', 'NFR-IDN-1.sellerKinds'], depends: ['2.3'],
+          ops: ['IDN-3', 'IDN-3.me', 'IDN-3.preferences', 'S-FR-IDN-6.kinds', 'S-FR-IDN-6.target', 'P-IDN.contact', 'P-IDN.names'], tests: ['IDN-3.Q1', 'IDN-3.Q2', 'IDN-3.P2', 'IDN-3.I1', 'IDN-3.I3', 'S-FR-IDN-6.h', 'S-FR-IDN-6.f', 'P-IDN.contact.h', 'P-IDN.names.h', 'NFR-IDN-1.sellerKinds'], depends: ['2.3'],
           happy: ['Andrés is an Approved business.', 'an admin traces his capabilities.', 'six capabilities in fixed order, each citing its source facts and equal to `getCapabilities`; one `CapabilityAuditRead` and one admin audit row.'],
           failure: ['the target id is unknown.', 'an admin traces it.', '`AccountNotFound` (404) with zero writes; no trace ever carries a legal-identity value.'],
         },

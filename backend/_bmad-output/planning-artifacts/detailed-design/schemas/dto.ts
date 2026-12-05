@@ -30,6 +30,8 @@ export type { RequireCanBuyRequest, RequireCanBuyResponse } from '../../../../sr
 export type { CheckAuthThrottleRequest, CheckAuthThrottleResponse } from '../../../../src/modules/identity/index.js';
 // IDN-3.me getMe
 export type { GetMeRequest, GetMeResponse } from '../../../../src/modules/identity/index.js';
+// IDN-3.preferences setPreferences
+export type { SetPreferencesRequest, SetPreferencesResponse } from '../../../../src/modules/identity/index.js';
 // P-IDN.capabilities getCapabilities
 export type { GetCapabilitiesRequest, GetCapabilitiesResponse } from '../../../../src/modules/identity/index.js';
 // P-IDN.verification getSellerVerification

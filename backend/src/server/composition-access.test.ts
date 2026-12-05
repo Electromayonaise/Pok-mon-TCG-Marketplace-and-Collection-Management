@@ -87,6 +87,33 @@ describe('access.me over HTTP (IDN-3.me, BE-1)', () => {
   });
 });
 
+describe('access.setPreferences over HTTP (IDN-3.preferences, decision log Impl-2 #67)', () => {
+  it('a new account reads a Spanish interface and set names in English', async () => {
+    await user(db, { id: id('camila') });
+    expect((await get('access.me', {}, await signIn(id('camila')))).json.result?.data).toMatchObject({ preferences: { uiLanguage: 'es', setNameLanguage: 'en' } });
+  });
+
+  it('a signed-in user writes both languages and reads them back on access.me', async () => {
+    await user(db, { id: id('camila') });
+    const cookie = await signIn(id('camila'));
+    const { status, json } = await post('access.setPreferences', { uiLanguage: 'en', setNameLanguage: 'es' }, cookie);
+    expect([status, json.result?.data]).toEqual([200, { preferences: { uiLanguage: 'en', setNameLanguage: 'es' } }]);
+    expect(await rows(db, 'User', 'id = $1', [id('camila')])).toMatchObject([{ uiLanguage: 'en', setNameLanguage: 'es' }]);
+    expect((await get('access.me', {}, cookie)).json.result?.data).toMatchObject({ preferences: { uiLanguage: 'en', setNameLanguage: 'es' } });
+  });
+
+  it('without a session it is NotAuthenticated 401, and a language outside the two or a userId is RequestValidationFailed 400', async () => {
+    await user(db, { id: id('camila') });
+    expect((await post('access.setPreferences', { uiLanguage: 'en', setNameLanguage: 'es' })).json.error?.code).toBe('NotAuthenticated');
+    const cookie = await signIn(id('camila'));
+    for (const input of [{ uiLanguage: 'fr', setNameLanguage: 'es' }, { uiLanguage: 'en' }, { uiLanguage: 'en', setNameLanguage: 'es', userId: id('sebastian') }]) {
+      const { status, json } = await post('access.setPreferences', input, cookie);
+      expect([status, json.error?.code]).toEqual([400, 'RequestValidationFailed']);
+    }
+    expect(await rows(db, 'User', 'id = $1', [id('camila')])).toMatchObject([{ uiLanguage: 'es', setNameLanguage: 'en' }]);
+  });
+});
+
 describe('admin.events.replay over HTTP (S-SYS.replay, S-FR-IDN-7)', () => {
   const replay = { eventId: id('ev1'), subscriber: 'listings' };
 

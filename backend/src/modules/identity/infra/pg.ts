@@ -7,6 +7,7 @@ import type { Sql, Tx } from '../../../shared-kernel/ports.js';
 import type { CuidId, IsoInstant } from '../../../shared-kernel/types.js';
 import type { ApplicationStatus, AuthThrottleScope, CapabilityFacts, SellerTrack } from '../domain/idn.js';
 import type { AccessLogKey, LatestApplicationSnapshot, QueueKey, RejectionPolicy } from '../domain/ver.js';
+import type { UserPreferences } from '../dto/idn.v2.dto.js';
 import type { PaymentInstructionsDTO } from '../dto/ver.dto.js';
 import type { IUserRepository } from '../ports/idn.js';
 import type { IdnRepository, IndividualProfileRow } from '../ports/idn.v2.js';
@@ -157,6 +158,22 @@ export class PgIdnRepository implements IdnRepository {
       [userIds],
     );
     return new Map(rows.map((r) => [r.id, r.displayName]));
+  }
+
+  async readPreferences(tx: Tx, userId: CuidId): Promise<UserPreferences | null> {
+    const { rows } = await tx.query<UserPreferences>(
+      `SELECT "uiLanguage", "setNameLanguage" FROM "User" WHERE id = $1`,
+      [userId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async updatePreferences(tx: Tx, userId: CuidId, { uiLanguage, setNameLanguage }: UserPreferences, now: IsoInstant): Promise<0 | 1> {
+    const { rowCount } = await tx.query(
+      `UPDATE "User" SET "uiLanguage" = $2, "setNameLanguage" = $3, "updatedAt" = $4 WHERE id = $1`,
+      [userId, uiLanguage, setNameLanguage, now],
+    );
+    return rowCount === 1 ? 1 : 0;
   }
 
   async readThrottleCutoff(tx: Tx, q: { scope: AuthThrottleScope; key: string; since: IsoInstant; until: IsoInstant; limit: number }): Promise<IsoInstant | null> {

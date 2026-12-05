@@ -50,7 +50,17 @@ export interface GetMeResponse {
   verification: 'none' | 'Pending' | 'Approved' | 'Rejected';
   /** One entry per CapabilityName. */
   capabilities: Record<CapabilityName, boolean>;
+  /** The account's languages (decision log Impl-2 #67). */
+  preferences: UserPreferences;
 }
+
+// IDN-3.preferences setPreferences (decision log Impl-2 #67): the language of the interface, and the language a set's
+// name is shown in apart from the page's. The browser keeps both too; signed in, the account's values win.
+export type UiLanguage = 'es' | 'en';
+export type SetNameLanguage = 'en' | 'es';
+export interface UserPreferences { uiLanguage: UiLanguage; setNameLanguage: SetNameLanguage }
+export interface SetPreferencesRequest { userId: CuidId; uiLanguage: UiLanguage; setNameLanguage: SetNameLanguage }
+export interface SetPreferencesResponse { preferences: UserPreferences }
 
 // S-FR-IDN-6 getSellerKinds / getReviewTarget
 export interface GetSellerKindsRequest { userIds: CuidId[] }

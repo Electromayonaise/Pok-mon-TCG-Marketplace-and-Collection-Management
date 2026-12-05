@@ -27,7 +27,7 @@ Each module epic holds 3–6 stories. One is a dedicated **MEC** story, which ow
 
 Event subscribers never depend on their publisher's story. Payloads are shared-kernel types (AD-9), and each subscriber's tests deliver the event directly. The one subscriber whose publisher comes later, `listings`' commission projection (Story 5.5 ← Epic 8), is fail-closed until events arrive (AD-INV-3 rule 3).
 
-**Totals:** 13 epics and 72 stories. They bind 151 registry operations and 430 test ids, each to exactly one story, and trace 96/96 PRD FRs.
+**Totals:** 13 epics and 72 stories. They bind 152 registry operations and 430 test ids, each to exactly one story, and trace 96/96 PRD FRs.
 
 ### Story format
 
@@ -522,12 +522,12 @@ Give every account exactly one seller track and derive its capabilities from fac
 
 - **Kind:** Supporting
 - **Description:** As an admin, I want to trace why an account holds each capability, audited, so that support can explain access without reading legal data.
-- **Contracts:** `IDN-3` traceCapabilities, `IDN-3.me` getMe, `S-FR-IDN-6.kinds` getSellerKinds, `S-FR-IDN-6.target` getReviewTarget, `P-IDN.contact` getContactCard, `P-IDN.names` getDisplayNames
+- **Contracts:** `IDN-3` traceCapabilities, `IDN-3.me` getMe, `IDN-3.preferences` setPreferences, `S-FR-IDN-6.kinds` getSellerKinds, `S-FR-IDN-6.target` getReviewTarget, `P-IDN.contact` getContactCard, `P-IDN.names` getDisplayNames
 - **Depends on:** Story 2.3
 - **Traceability:** FR-IDN-1, FR-IDN-5, FR-IDN-6 · NFR-IDN-1, NFR-SYS-8 · UI 1.3
 - **Binding invariants:** AD-13 — `legalIdentity` under Ley 1581 (Split table; one repository reader); AD-IDN-1 — Capabilities from one pure function (`deriveCapabilities`; trace = projection); also cited by its clauses: AD-SYS-8, AD-VER-2
-- **Files:** `src/modules/identity/application/idn.v2.ts` (`IdnServiceV2.traceCapabilities`, `IdnServiceV2.getMe`, `IdnServiceV2.getSellerKinds`, `IdnServiceV2.getReviewTarget`, `IdnServiceV2.getContactCard`, `IdnServiceV2.getDisplayNames`), `src/modules/identity/ports/idn.v2.ts` (`IdnRepository`), `src/modules/identity/domain/idn.ts`, `src/modules/identity/infra/pg.ts`
-- **Schema/DTO:** tables `"BusinessApplicationLegalIdentity"`, `"CapabilityAuditRead"`, `"User"`; DTOs `TraceCapabilitiesRequest` → `TraceCapabilitiesResponse`, `GetMeRequest` → `GetMeResponse`, `GetSellerKindsRequest` → `GetSellerKindsResponse`, `GetReviewTargetRequest` → `GetReviewTargetResponse`, `GetContactCardRequest` → `GetContactCardResponse`, `GetDisplayNamesRequest` → `GetDisplayNamesResponse`
+- **Files:** `src/modules/identity/application/idn.v2.ts` (`IdnServiceV2.traceCapabilities`, `IdnServiceV2.getMe`, `IdnServiceV2.setPreferences`, `IdnServiceV2.getSellerKinds`, `IdnServiceV2.getReviewTarget`, `IdnServiceV2.getContactCard`, `IdnServiceV2.getDisplayNames`), `src/modules/identity/ports/idn.v2.ts` (`IdnRepository`), `src/modules/identity/domain/idn.ts`, `src/modules/identity/infra/pg.ts`
+- **Schema/DTO:** tables `"BusinessApplicationLegalIdentity"`, `"CapabilityAuditRead"`, `"User"`; DTOs `TraceCapabilitiesRequest` → `TraceCapabilitiesResponse`, `GetMeRequest` → `GetMeResponse`, `SetPreferencesRequest` → `SetPreferencesResponse`, `GetSellerKindsRequest` → `GetSellerKindsResponse`, `GetReviewTargetRequest` → `GetReviewTargetResponse`, `GetContactCardRequest` → `GetContactCardResponse`, `GetDisplayNamesRequest` → `GetDisplayNamesResponse`
 - **ATDD path:** `_bmad-output/test-artifacts/atdd/idn_contracts.test.ts` › `[IDN-3.Q1]`, `[IDN-3.Q2]`, `[IDN-3.P2]`, `[IDN-3.I1]`, `[IDN-3.I3]`, `[S-FR-IDN-6.h]`, `[S-FR-IDN-6.f]`, `[P-IDN.contact.h]`, `[P-IDN.names.h]`; `_bmad-output/test-artifacts/nfr/idn1_latency.test.ts` › `[NFR-IDN-1.sellerKinds]`
 - **Gherkin:**
   - **Scenario (happy) — Given:** Andrés is an Approved business. **When:** an admin traces his capabilities. **Then:** six capabilities in fixed order, each citing its source facts and equal to `getCapabilities`; one `CapabilityAuditRead` and one admin audit row.

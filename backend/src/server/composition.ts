@@ -163,6 +163,7 @@ function resolvers(s: { idn: IdnServiceV2; ver: VerServiceV2; cat: CatServiceV2;
     'access.completeIndividualProfile': (input, userId) => s.idn.completeIndividualProfile({ ...input, userId }),
     'access.traceCapabilities': (input, adminId) => s.idn.traceCapabilities({ ...input, adminId }),
     'access.me': (_input, userId) => s.idn.getMe({ userId }),
+    'access.setPreferences': (input, userId) => s.idn.setPreferences({ ...input, userId }),
     'verification.submit': (input, businessId) => s.ver.submitApplication({ ...input, businessId }),
     'verification.createDocumentUpload': (_input, businessId) => s.ver.createDocumentUpload({ businessId }),
     'verification.approve': ({ applicationId }, adminId) => s.ver.decideApplication({ applicationId, decision: { kind: 'approve' }, adminId }),

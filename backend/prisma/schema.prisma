@@ -903,6 +903,8 @@ model User {
   signupConsentVersion                                       String
   createdAt                                                  DateTime                 @db.Timestamptz(6)
   updatedAt                                                  DateTime                 @db.Timestamptz(6)
+  uiLanguage                                                 String                   @default("es")
+  setNameLanguage                                            String                   @default("en")
   Account                                                    Account[]
   BusinessApplication                                        BusinessApplication[]
   BusinessProfile                                            BusinessProfile?

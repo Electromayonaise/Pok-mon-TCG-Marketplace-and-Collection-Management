@@ -18,6 +18,7 @@ export interface IdnV2Deps {
 import type { Tx } from '../../../shared-kernel/ports.js';
 import type { CuidId, IsoInstant } from '../../../shared-kernel/types.js';
 import type { ApplicationStatus, AuthThrottleScope, CapabilityFacts, SellerTrack } from '../domain/idn.js';
+import type { UserPreferences } from '../dto/idn.v2.dto.js';
 
 /** One `"IndividualSellerProfile"` row as IDN-1.ingress inserts it; `contactPhoneE164` is regulated. */
 export interface IndividualProfileRow {
@@ -60,6 +61,10 @@ export interface IdnRepository {
   readThrottleCutoff(tx: Tx, q: { scope: AuthThrottleScope; key: string; since: IsoInstant; until: IsoInstant; limit: number }): Promise<IsoInstant | null>;
   /** S-FR-IDN-7 Q (Story 2.6): one throttle row; `key` is an account id or a 64-hex `ipHmac` (the CHECK refuses anything else). */
   insertThrottleEvent(tx: Tx, row: { id: CuidId; scope: AuthThrottleScope; key: string; createdAt: IsoInstant }): Promise<void>;
+  /** IDN-3.me (decision log Impl-2 #67): the account's languages, or null with no `"User"` row. */
+  readPreferences(tx: Tx, userId: CuidId): Promise<UserPreferences | null>;
+  /** IDN-3.preferences: both languages in one update; 0 with no `"User"` row. */
+  updatePreferences(tx: Tx, userId: CuidId, preferences: UserPreferences, now: IsoInstant): Promise<0 | 1>;
   /** The id of the account with this email (Better Auth stores it lower-cased), or null. */
   readUserIdByEmail(tx: Tx, email: string): Promise<CuidId | null>;
 }
