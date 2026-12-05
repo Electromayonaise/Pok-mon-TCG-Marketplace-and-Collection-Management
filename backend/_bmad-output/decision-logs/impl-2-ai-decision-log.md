@@ -1363,3 +1363,48 @@
   - `npm run test:ci`.
 - **Artifact changed:** `vercel.json` (new), `scripts/vercel-migrate.mjs` (new), `scripts/db-migrate.mjs`, `app/api/jobs/[job]/route.ts`, `docs/DEPLOY.md`, `render.yaml` (removed); tezg-frontend `vercel.json` and `README.md`.
 - **Decided by:** Mateo Rubio, on behalf of both.
+
+### 60. The PDF check reads the file the way a reader parses it, and refuses what it cannot place; more actions refused (fix)
+
+- **Phase:** implementation, after #59. An automated security review of #58 found four ways a crafted PDF could get past the check, each one a heuristic that failed open:
+  - the stream dictionary was cut at the last `obj` within 4,096 characters, so a string in the dictionary could hide the real `/Filter` or `/Type`;
+  - the body ran to the first `endstream`, and a cut deflate stream was read as far as it went, so the check could inspect less than a reader shows;
+  - only `stream` followed by LF or CRLF was seen, while lenient readers accept other endings;
+  - the list of refused names left out other jumps and media.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **One pass from the first byte** (`findStreams`) that knows strings, comments, hex strings and nested dictionaries. Each stream's dictionary is the one that closes right before its keyword, parsed into keys and values.
+  - **The body is `/Length` bytes** after the end of line. An indirect length is resolved from the file's text. A body not followed by `endstream` is refused. Only a length kept inside an object stream falls back to the first `endstream`.
+  - **Refused as unreadable:**
+    - a `stream` keyword not followed by CRLF or LF (ISO 32000 §7.3.8.1);
+    - a `stream` keyword without a dictionary right before it;
+    - an unterminated string;
+    - an unbalanced dictionary;
+    - a filter that is not a name;
+    - any `stream` word in the raw bytes that the pass did not open, such as a stream hidden in another stream's body, which only the cross-reference table reaches.
+  - **Object streams are recognised by `/First`, `/Extends` or `/Type /ObjStm`.** Readers find them by `/First`, so leaving out `/Type` no longer hides one. Such a stream must be plain FlateDecode without a predictor, or it is refused.
+  - **A deflate stream must decode whole.** Data complete except its final checksum still reads; a truncated stream is refused.
+  - **Names added to the refused list:** `GoToR`, `GoToE`, `GoTo3DView`, `Filespec`, `Rendition`, `Movie` and `Sound`.
+- **Agent default:**
+  - **Kept allowed:** links (`URI`) and plain form fields (`AcroForm`, `Widget`), because bank receipts carry them and neither runs anything without a click.
+  - **`3D` was tried and dropped.** It is also an ordinary resource name in page content: it refused two postal shipping labels and an insurance certificate that the previous check accepted.
+  - **What it costs:** a PDF that breaks the stream syntax is now refused even though a lenient reader would open it. One downloaded file out of the 945 measured.
+- **Evidence:**
+  - `sanitizer.test.ts`, 34 tests. New:
+    - the string trick;
+    - an object stream without `/Type`;
+    - one with a predictor;
+    - the three bad endings of `stream`;
+    - an indirect and a wrong `/Length`;
+    - a truncated deflate stream refused, and one without its checksum read;
+    - a stream inside another stream's body;
+    - unterminated and unbalanced syntax;
+    - each added name;
+    - a link and a form field kept.
+  - **945 local PDFs, the old check against the new, verdicts only:**
+    - 3 that the old check refused as "a stream that does not decode" now pass;
+    - 1 is newly refused, for its `stream` ending;
+    - no other verdict changed.
+  - `npm run test:ci`.
+- **Artifact changed:** `server/adapters/sanitizer.ts` and its test.
+- **Decided by:** Martín, on behalf of both.

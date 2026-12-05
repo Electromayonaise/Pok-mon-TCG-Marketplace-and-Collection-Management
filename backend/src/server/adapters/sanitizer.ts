@@ -4,8 +4,9 @@
 //     bytes (polyglots), metadata (EXIF, GPS, ICC comments) and malformed segments never reach a readable bucket.
 //     Bytes that do not decode as the declared format, or decode to more than `maxPixels`, are refused.
 //   - a PDF is kept byte for byte but refused when any of its objects, including the ones packed inside compressed
-//     object streams, names an active feature: scripts, automatic actions, launches, embedded files, rich media or XFA
-//     forms. An encrypted PDF, or a stream the check cannot decode, is refused too: what cannot be read is not trusted.
+//     object streams, names an active feature: scripts, automatic actions, launches, jumps to other files, embedded
+//     files, media or XFA forms. The file is read in one pass the way a reader parses it (#60); an encrypted PDF, or a
+//     stream the check cannot place or decode whole, is refused too: what cannot be read is not trusted.
 // The leading magic must match the declared type before anything is decoded. Every refusal is cause 'scanner'.
 import zlib from 'node:zlib';
 import sharp from 'sharp';
@@ -21,13 +22,15 @@ const MAGIC: Record<Declared, number[]> = {
 };
 
 /**
- * PDF names that make a document do something when opened or clicked (decision log Impl-2 #58). `JS` is the key that
+ * PDF names that make a document do something when opened or clicked (decision log Impl-2 #58, #60). `JS` is the key that
  * holds a script, `EmbeddedFiles` the name tree of attachments, `SubmitForm` and `ImportData` the form actions that
- * send or load data. `Encrypt` hides every stream from this check.
+ * send or load data, `GoToR` and `GoToE` the jumps into another file, `Filespec` the reference to one, `Rendition`,
+ * `Movie` and `Sound` the media players. `Encrypt` hides every stream from this check. Links (`URI`) and plain
+ * form fields stay allowed: bank receipts carry them, and neither runs anything without a click.
  */
 export const FORBIDDEN_PDF_NAMES = new Set([
   'JavaScript', 'JS', 'OpenAction', 'AA', 'Launch', 'EmbeddedFile', 'EmbeddedFiles', 'RichMedia', 'XFA',
-  'SubmitForm', 'ImportData', 'Encrypt',
+  'SubmitForm', 'ImportData', 'Encrypt', 'GoToR', 'GoToE', 'GoTo3DView', 'Filespec', 'Rendition', 'Movie', 'Sound',
 ]);
 
 /** 40 megapixels: above any phone photo, far below what a decompression bomb unpacks to. */
@@ -58,55 +61,244 @@ export function forbiddenNames(text: string): string[] {
   return found;
 }
 
+type Token =
+  | { t: 'name'; v: string }
+  | { t: 'num'; v: number }
+  | { t: 'kw'; v: string }
+  | { t: 'str' }
+  | { t: '<<' | '>>' | '[' | ']' };
+type Value = Token | { t: 'ref'; n: number; g: number } | { t: 'array'; items: Value[] } | { t: 'dict'; entries: Map<string, Value> };
+type StreamFound = { dict: Map<string, Value>; start: number; end: number };
+
+const isSpace = (c: string) => c === ' ' || c === '\n' || c === '\r' || c === '\t' || c === '\f' || c === '\0';
+const isDelimiter = (c: string) => '()<>[]{}/%'.includes(c);
+const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)$/;
+
+class Unreadable extends Error {}
+
+/** The value at `tokens[i]` of a dictionary's inside, and where the next one starts. */
+function parseValue(tokens: Token[], i: number): [Value, number] {
+  const token = tokens[i];
+  if (!token) throw new Unreadable('a stream dictionary that does not parse');
+  if (token.t === '<<') {
+    const entries = new Map<string, Value>();
+    let j = i + 1;
+    while (tokens[j] && tokens[j]!.t !== '>>') {
+      const key = tokens[j]!;
+      if (key.t !== 'name') throw new Unreadable('a stream dictionary that does not parse');
+      const [value, next] = parseValue(tokens, j + 1);
+      entries.set(key.v, value);
+      j = next;
+    }
+    if (!tokens[j]) throw new Unreadable('a stream dictionary that does not parse');
+    return [{ t: 'dict', entries }, j + 1];
+  }
+  if (token.t === '[') {
+    const items: Value[] = [];
+    let j = i + 1;
+    while (tokens[j] && tokens[j]!.t !== ']') {
+      const [value, next] = parseValue(tokens, j);
+      items.push(value);
+      j = next;
+    }
+    if (!tokens[j]) throw new Unreadable('a stream dictionary that does not parse');
+    return [{ t: 'array', items }, j + 1];
+  }
+  const g = tokens[i + 1], r = tokens[i + 2];
+  if (token.t === 'num' && g?.t === 'num' && r?.t === 'kw' && r.v === 'R') return [{ t: 'ref', n: token.v, g: g.v }, i + 3];
+  return [token, i + 1];
+}
+
+/** The integer an indirect object holds, when it sits in the file's own text (not inside an object stream). */
+function resolveInteger(text: string, n: number, g: number): number | null {
+  let found: number | null = null;
+  // A later definition (an incremental update) replaces an earlier one, as in a reader.
+  for (const m of text.matchAll(new RegExp(`(?<![0-9])${n}[\\0\\t\\n\\f\\r ]+${g}[\\0\\t\\n\\f\\r ]+obj[\\0\\t\\n\\f\\r ]*(\\d+)[\\0\\t\\n\\f\\r ]*endobj`, 'g'))) found = Number(m[1]);
+  return found;
+}
+
+/**
+ * Every stream of the file, found the way a reader parses it: one pass from the first byte that knows strings, comments,
+ * hex strings and nested dictionaries, so a string that contains "obj", ">>" or "stream" cannot pass for syntax. A
+ * stream's dictionary is the one that closes right before its keyword; its body is `/Length` bytes after the end of
+ * line, followed by `endstream`. Whatever this pass cannot read is refused rather than skipped.
+ */
+function findStreams(text: string): StreamFound[] {
+  const streams: StreamFound[] = [];
+  const keywords = new Set<number>();
+  let depth = 0;
+  let tokens: Token[] = [];
+  let closed: Map<string, Value> | null = null;
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i]!;
+    if (isSpace(c)) { i++; continue; }
+    if (c === '%') {
+      while (i < text.length && text[i] !== '\n' && text[i] !== '\r') i++;
+      continue;
+    }
+    let justClosed: Map<string, Value> | null = null;
+    const push = (token: Token) => { if (depth > 0) tokens.push(token); };
+    if (c === '(') {
+      let nesting = 1;
+      i++;
+      while (i < text.length && nesting > 0) {
+        const s = text[i]!;
+        if (s === '\\') i += 2;
+        else { if (s === '(') nesting++; else if (s === ')') nesting--; i++; }
+      }
+      if (nesting > 0) throw new Unreadable('an unterminated string');
+      push({ t: 'str' });
+    } else if (c === '<' && text[i + 1] === '<') {
+      if (depth === 0) tokens = [];
+      tokens.push({ t: '<<' });
+      depth++;
+      i += 2;
+    } else if (c === '>' && text[i + 1] === '>') {
+      if (depth === 0) throw new Unreadable('an unbalanced dictionary');
+      tokens.push({ t: '>>' });
+      depth--;
+      if (depth === 0) {
+        const [value] = parseValue(tokens, 0);
+        justClosed = (value as { entries: Map<string, Value> }).entries;
+      }
+      i += 2;
+    } else if (c === '<') {
+      const close = text.indexOf('>', i);
+      if (close < 0) throw new Unreadable('an unterminated string');
+      push({ t: 'str' });
+      i = close + 1;
+    } else if (c === '[' || c === ']') {
+      push({ t: c });
+      i++;
+    } else if (c === '{' || c === '}') {
+      i++;
+    } else if (c === ')' || c === '>') {
+      throw new Unreadable('a stray delimiter');
+    } else if (c === '/') {
+      let j = i + 1;
+      while (j < text.length && !isSpace(text[j]!) && !isDelimiter(text[j]!)) j++;
+      push({ t: 'name', v: decodeName(text.slice(i + 1, j)) });
+      i = j;
+    } else {
+      let j = i;
+      while (j < text.length && !isSpace(text[j]!) && !isDelimiter(text[j]!)) j++;
+      const word = text.slice(i, j);
+      if (word === 'stream') {
+        if (!closed || depth > 0) throw new Unreadable('a stream keyword without its dictionary');
+        // ISO 32000 §7.3.8.1: the keyword ends with CRLF or LF. A lenient reader may start the body elsewhere, so any
+        // other ending is refused instead of guessed.
+        const eol = text.startsWith('\r\n', j) ? 2 : text[j] === '\n' ? 1 : 0;
+        if (eol === 0) throw new Unreadable('a stream keyword not followed by an end of line');
+        keywords.add(i);
+        const start = j + eol;
+        const length = closed.get('Length');
+        let declared: number | null = null;
+        if (length?.t === 'num') declared = length.v;
+        else if (length?.t === 'ref') declared = resolveInteger(text, length.n, length.g);
+        let end: number;
+        let after: number;
+        if (declared !== null) {
+          if (!Number.isInteger(declared) || declared < 0) throw new Unreadable('a stream whose /Length does not match');
+          end = start + declared;
+          const tail = /^[\0\t\n\f\r ]*endstream/.exec(text.slice(end, end + 64));
+          if (!tail) throw new Unreadable('a stream whose /Length does not match');
+          after = end + tail[0].length;
+        } else {
+          // A length kept inside an object stream: the body runs to the first `endstream`. If the data itself held
+          // those bytes the body comes out cut, and a cut body does not decode, so it is refused below.
+          const found = text.indexOf('endstream', start);
+          if (found < 0) throw new Unreadable('an unterminated stream');
+          end = text.startsWith('\r\n', found - 2) ? found - 2 : text[found - 1] === '\n' || text[found - 1] === '\r' ? found - 1 : found;
+          after = found + 'endstream'.length;
+        }
+        streams.push({ dict: closed, start, end });
+        i = after;
+        closed = null;
+        continue;
+      }
+      push(NUMBER.test(word) ? { t: 'num', v: Number(word) } : { t: 'kw', v: word });
+      i = j;
+    }
+    closed = justClosed;
+  }
+  if (depth > 0) throw new Unreadable('an unbalanced dictionary');
+  // A stream this pass did not open (inside another stream's body, a string or a comment) is one a reader could still
+  // reach through the cross-reference table, so it is refused.
+  for (const m of text.matchAll(/\bstream\b/g)) if (!keywords.has(m.index)) throw new Unreadable('a stream the check could not place');
+  return streams;
+}
+
+const names = (value: Value | undefined): string[] | null => {
+  if (value === undefined) return [];
+  if (value.t === 'name') return [value.v];
+  if (value.t === 'array' && value.items.every((v) => v.t === 'name')) return value.items.map((v) => (v as { v: string }).v);
+  return null;
+};
+const usesPredictor = (value: Value | undefined): boolean => {
+  if (value?.t === 'array') return value.items.some(usesPredictor);
+  if (value?.t !== 'dict') return false;
+  const predictor = value.entries.get('Predictor');
+  return predictor !== undefined && (predictor.t !== 'num' || predictor.v > 1);
+};
+
 /**
  * Checks a PDF: the raw bytes, then every stream decoded. A stream without a filter is already in the raw text; a
- * FlateDecode stream is inflated and checked; any other filter is skipped (images, fonts) unless the stream is an object
- * stream, which a reader would unpack into objects this check could not see, so it is refused.
+ * FlateDecode stream is inflated whole and checked. Only an object stream can hold the dictionaries that name actions,
+ * and readers find one by its `/First` key, so a stream with `/First`, `/Extends` or `/Type /ObjStm` that is not plain
+ * FlateDecode without a predictor is refused. Any other filter is skipped: images, fonts and page content cannot carry
+ * actions.
  */
 export function inspectPdf(bytes: Uint8Array, maxInflated = MAX_PDF_INFLATED): { ok: true } | { ok: false; reason: string } {
   const text = Buffer.from(bytes).toString('latin1');
   const raw = forbiddenNames(text);
   if (raw.length) return { ok: false, reason: `names /${raw[0]}` };
+  let streams: StreamFound[];
+  try {
+    streams = findStreams(text);
+  } catch (error) {
+    if (error instanceof Unreadable) return { ok: false, reason: error.message };
+    throw error;
+  }
   let budget = maxInflated;
-  const STREAM = /stream\r?\n/g;
-  for (let m = STREAM.exec(text); m; m = STREAM.exec(text)) {
-    // `endstream` also contains "stream"; only a stream keyword right after a dictionary opens one.
-    const before = text.slice(Math.max(0, m.index - 4096), m.index);
-    if (!/>>\s*$/.test(before)) continue;
-    const dict = before.slice(before.lastIndexOf('obj') + 3);
-    const start = m.index + m[0].length;
-    const end = text.indexOf('endstream', start);
-    if (end < 0) return { ok: false, reason: 'unterminated stream' };
-    STREAM.lastIndex = end + 'endstream'.length;
-    // eslint-disable-next-line no-control-regex -- NUL delimits names, as in NAME
-    const filter = /\/Filter\s*(\[[^\]]*\]|\/[^\x00\t\n\f\r /<>[\]()%{}]+)/.exec(dict)?.[1] ?? '';
-    const filters = [...filter.matchAll(NAME)].map((n) => decodeName(n[1]!));
-    const objectStream = [...dict.matchAll(NAME)].some((n) => decodeName(n[1]!) === 'ObjStm');
+  for (const { dict, start, end } of streams) {
+    const filters = names(dict.get('Filter'));
+    if (filters === null) return { ok: false, reason: 'a stream whose filter is not a name' };
+    const type = dict.get('Type');
+    const objectStream = dict.has('First') || dict.has('Extends') || (type?.t === 'name' && type.v === 'ObjStm');
     if (filters.length === 0) continue;
-    if (filters.length === 1 && filters[0] === 'FlateDecode') {
-      const body = Buffer.from(bytes.subarray(start, end));
-      const tooLarge = (error: unknown) => error instanceof RangeError || (error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE';
-      let inflated: Buffer;
-      try {
-        inflated = zlib.inflateSync(body, { maxOutputLength: budget });
-      } catch (error) {
-        if (tooLarge(error)) return { ok: false, reason: 'decoded streams too large' };
-        // A truncated deflate stream: a reader shows what it recovers, so the check reads that much too, or refuses.
-        try {
-          inflated = zlib.inflateSync(body, { maxOutputLength: budget, finishFlush: zlib.constants.Z_SYNC_FLUSH });
-        } catch (retryError) {
-          return { ok: false, reason: tooLarge(retryError) ? 'decoded streams too large' : 'a stream that does not decode' };
-        }
-      }
-      budget -= inflated.length;
-      if (budget <= 0) return { ok: false, reason: 'decoded streams too large' };
-      const hidden = forbiddenNames(inflated.toString('latin1'));
-      if (hidden.length) return { ok: false, reason: `a compressed stream names /${hidden[0]}` };
-      continue;
+    const flate = filters.length === 1 && filters[0] === 'FlateDecode';
+    if (objectStream && (!flate || usesPredictor(dict.get('DecodeParms')))) {
+      return { ok: false, reason: `an object stream filtered with ${filters.join(', ')}${flate ? ' and a predictor' : ''}` };
     }
-    if (objectStream) return { ok: false, reason: `an object stream filtered with ${filters.join(', ')}` };
+    if (!flate) continue;
+    const inflated = inflateWhole(Buffer.from(bytes.subarray(start, end)), budget);
+    if (inflated === 'too large') return { ok: false, reason: 'decoded streams too large' };
+    if (inflated === null) return { ok: false, reason: 'a stream that does not decode' };
+    budget -= inflated.length;
+    if (budget <= 0) return { ok: false, reason: 'decoded streams too large' };
+    const hidden = forbiddenNames(inflated.toString('latin1'));
+    if (hidden.length) return { ok: false, reason: `a compressed stream names /${hidden[0]}` };
   }
   return { ok: true };
+}
+
+/**
+ * A FlateDecode body inflated to its end. Data complete but for its final checksum, which some producers leave out,
+ * still reads; a truncated stream does not, because the check would only see the part it recovered.
+ */
+function inflateWhole(body: Buffer, budget: number): Buffer | 'too large' | null {
+  const tooLarge = (error: unknown) => error instanceof RangeError || (error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE';
+  try {
+    return zlib.inflateSync(body, { maxOutputLength: budget });
+  } catch (error) {
+    if (tooLarge(error)) return 'too large';
+  }
+  try {
+    return zlib.inflateRawSync(body.subarray(2), { maxOutputLength: budget });
+  } catch (error) {
+    return tooLarge(error) ? 'too large' : null;
+  }
 }
 
 export class SanitizingScanner implements MalwareScanner {

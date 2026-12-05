@@ -98,6 +98,8 @@ describe('PDFs', () => {
   it('refuses an object stream it cannot decode, and a stream that is not valid deflate', () => {
     const lzw = pdf(CATALOG, stream(4, '/Type /ObjStm /N 1 /First 4 /Filter /LZWDecode', Buffer.from([0x80, 0x0b, 0x60])));
     expect(inspectPdf(lzw)).toEqual({ ok: false, reason: 'an object stream filtered with LZWDecode' });
+    const unfiltered = pdf(CATALOG, stream(4, '/Filter 7 0 R', Buffer.from('x')));
+    expect(inspectPdf(unfiltered)).toEqual({ ok: false, reason: 'a stream whose filter is not a name' });
     const corrupt = pdf(CATALOG, stream(4, '/Filter /FlateDecode', Buffer.from('not deflate at all')));
     expect(inspectPdf(corrupt)).toEqual({ ok: false, reason: 'a stream that does not decode' });
   });
@@ -107,6 +109,76 @@ describe('PDFs', () => {
     expect(inspectPdf(photo)).toEqual({ ok: true });
     const bomb = pdf(CATALOG, stream(4, '/Filter /FlateDecode', zlib.deflateSync(Buffer.alloc(1024 * 1024))));
     expect(inspectPdf(bomb, 64 * 1024)).toEqual({ ok: false, reason: 'decoded streams too large' });
+  });
+
+  it.each([
+    ['a jump into another file', '3 0 obj << /S /GoToR /F 4 0 R >> endobj', 'GoToR'],
+    ['a jump into an embedded file', '3 0 obj << /S /GoToE /T << /R /C >> >> endobj', 'GoToE'],
+    ['a file reference', '4 0 obj << /Type /Filespec /F (payload.exe) >> endobj', 'Filespec'],
+    ['a media rendition', '3 0 obj << /S /Rendition /OP 0 >> endobj', 'Rendition'],
+  ])('refuses %s (#60)', (_, object, name) => {
+    expect(inspectPdf(pdf(CATALOG, PAGES, object))).toEqual({ ok: false, reason: `names /${name}` });
+  });
+
+  it('keeps a link and a form field: receipts carry them and neither runs on its own', () => {
+    const link = '3 0 obj << /Type /Annot /Subtype /Link /A << /S /URI /URI (https://banco.example) >> >> endobj';
+    const field = '4 0 obj << /Type /Annot /Subtype /Widget /FT /Tx /T (referencia) >> endobj';
+    expect(inspectPdf(pdf(CATALOG, PAGES, link, field))).toEqual({ ok: true });
+  });
+
+  describe('reading streams the way a reader does (#60)', () => {
+    const hex = (s: string) => Buffer.from(Buffer.from(s).toString('hex') + '>', 'latin1');
+
+    it('is not fooled by a string in the dictionary that looks like the end of another one', () => {
+      // A heuristic that cut the dictionary at the last "obj" read "<< /Subtype /Image %)" and skipped the stream.
+      const trick = pdf(CATALOG, stream(4, '/N 1 /First 4 /Filter /ASCIIHexDecode /Junk (obj << /Subtype /Image %)\n', hex('3 0 << /S /Launch >>')));
+      expect(inspectPdf(trick)).toEqual({ ok: false, reason: 'an object stream filtered with ASCIIHexDecode' });
+    });
+
+    it('treats a stream with /First as an object stream even without /Type /ObjStm', () => {
+      const untyped = pdf(CATALOG, stream(4, '/N 1 /First 4 /Filter /ASCIIHexDecode', hex('3 0 << /S /Launch >>')));
+      expect(inspectPdf(untyped)).toEqual({ ok: false, reason: 'an object stream filtered with ASCIIHexDecode' });
+      const predicted = pdf(CATALOG, stream(4, '/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 4 >>', zlib.deflateSync(Buffer.from('xxxx'))));
+      expect(inspectPdf(predicted)).toEqual({ ok: false, reason: 'an object stream filtered with FlateDecode and a predictor' });
+    });
+
+    it('refuses a stream keyword not followed by CRLF or LF', () => {
+      const body = zlib.deflateSync(Buffer.from('3 0 << /S /JavaScript >>'));
+      for (const eol of ['\r', ' ', '\t']) {
+        const doc = Buffer.concat([pdf(CATALOG), Buffer.from(`4 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length ${body.length} >> stream${eol}`, 'latin1'), body, Buffer.from('\nendstream endobj\n')]);
+        expect(inspectPdf(doc)).toEqual({ ok: false, reason: 'a stream keyword not followed by an end of line' });
+      }
+    });
+
+    it('bounds the body by /Length, resolving an indirect one, and refuses a length that does not match', () => {
+      const body = zlib.deflateSync(Buffer.from('3 0 << /S /JavaScript >>'));
+      const indirect = Buffer.concat([pdf(CATALOG, `9 0 obj ${body.length} endobj`), Buffer.from('4 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /FlateDecode /Length 9 0 R >> stream\n'), body, Buffer.from('\nendstream endobj\n')]);
+      expect(inspectPdf(indirect)).toEqual({ ok: false, reason: 'a compressed stream names /JavaScript' });
+      const wrong = Buffer.concat([pdf(CATALOG), Buffer.from(`4 0 obj << /Filter /FlateDecode /Length ${body.length - 3} >> stream\n`), body, Buffer.from('\nendstream endobj\n')]);
+      expect(inspectPdf(wrong)).toEqual({ ok: false, reason: 'a stream whose /Length does not match' });
+    });
+
+    it('refuses a truncated deflate stream instead of checking the part it recovers', () => {
+      const whole = zlib.deflateSync(Buffer.from('3 0 << /Type /Font >> 4 0 << /S /JavaScript >>'.repeat(20)));
+      const cut = pdf(CATALOG, stream(4, '/Type /ObjStm /N 2 /First 8 /Filter /FlateDecode', whole.subarray(0, whole.length - 12)));
+      expect(inspectPdf(cut)).toEqual({ ok: false, reason: 'a stream that does not decode' });
+    });
+
+    it('reads deflate data that only lacks its final checksum', () => {
+      const whole = zlib.deflateSync(Buffer.from('3 0 << /S /JavaScript >>'));
+      const unchecked = pdf(CATALOG, stream(4, '/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode', whole.subarray(0, whole.length - 4)));
+      expect(inspectPdf(unchecked)).toEqual({ ok: false, reason: 'a compressed stream names /JavaScript' });
+    });
+
+    it('refuses a stream hidden inside another stream body, where only the cross-reference table reaches it', () => {
+      const inner = Buffer.from(`9 0 obj << /Type /ObjStm /N 1 /First 4 /Filter /ASCIIHexDecode /Length 4 >> stream\n4142\nendstream endobj`);
+      expect(inspectPdf(pdf(CATALOG, stream(4, '', inner)))).toEqual({ ok: false, reason: 'a stream the check could not place' });
+    });
+
+    it('refuses syntax it cannot read: an unterminated string, an unbalanced dictionary', () => {
+      expect(inspectPdf(pdf(CATALOG, '3 0 obj << /Title (open >> endobj'))).toEqual({ ok: false, reason: 'an unterminated string' });
+      expect(inspectPdf(pdf(CATALOG, '3 0 obj << /Kids [] endobj'))).toEqual({ ok: false, reason: 'an unbalanced dictionary' });
+    });
   });
 
   it('matches whole names only: a font called /AAPL is not /AA', () => {
