@@ -1,32 +1,38 @@
 # Deploying TEZG
 
-This guide puts TEZG online with the providers chosen in decision log Impl-2 #52: **Render** for the backend, its PostgreSQL and the virus scanner, **Vercel** for the frontend, **Cloudflare R2** for files, **Resend** for email and **TCGdex** for the catalog and card prices (decision log Impl-2 #53). Nothing here has been deployed yet. Each section lists the accounts and keys it needs.
+This guide puts TEZG online on free plans only (decision log Impl-2 #55, #59):
+
+- **Vercel** hosts both repositories, each as its own project;
+- **Neon** is the PostgreSQL;
+- **Cloudflare R2** holds the files;
+- **Resend** sends the email;
+- **GitHub Actions** runs the scheduled jobs;
+- **TCGdex** and **datos.gov.co** provide the catalog, the prices and the TRM.
+
+Uploads are checked inside the backend: images are re-encoded and PDFs with active content are refused (#58), so no virus-scanning server is needed. Nothing here has been deployed yet. Each section lists the accounts and keys it needs.
 
 ```
-browser ──► https://<frontend> (Vercel) ──┬── /*      the built app
-                                          └── /api/*  rewritten to https://tezg-backend.onrender.com
+browser ──► https://<frontend> (Vercel, tezg-frontend) ──┬── /*      the built app
+                                                         └── /api/*  rewritten to https://<backend>.vercel.app/api/*
 browser ──► https://<account>.r2.cloudflarestorage.com   uploads and downloads, through presigned URLs only
 
-tezg-backend (Render, Docker) ──► tezg-db (Render PostgreSQL 16)
-                              ──► tezg-clamav (Render private service, clamd on 3310)
-                              ──► R2 · Resend · TCGdex · datos.gov.co
+<backend> (Vercel, this repository's backend/) ──► Neon PostgreSQL
+                                               ──► R2 · Resend · TCGdex · datos.gov.co · ECB
 GitHub Actions jobs-tick ──► POST /api/jobs/<job>  (JOBS_SECRET bearer)
 ```
 
-## Monthly cost at launch
+## Monthly cost: zero, within these limits
 
-These are list prices from December 2026; check them before signing up.
+These are the free plans as of December 2026; check them before signing up. None of them asks for a card except where noted.
 
-| Item | Plan | USD / month |
+| Service | Free plan | What runs out first |
 |---|---|---|
-| Render web service `tezg-backend` | Starter, 512 MB | 7 |
-| Render PostgreSQL `tezg-db` | Basic 256 MB | 6 |
-| Render private service `tezg-clamav` | Standard, 2 GB (clamd loads its signatures into memory) | 25 |
-| TCGdex | Free, no key | 0 |
-| Vercel | Hobby for a trial; Pro (20) once the site is commercial | 0–20 |
-| Cloudflare R2 | 10 GB and 1 M writes free, no egress fees | 0 |
-| Resend | 3,000 emails free | 0 |
-| **Total** | | **38–58** |
+| Vercel Hobby (two projects) | Functions up to 300 s, a monthly allowance of CPU time and invocations | **Non-commercial use only.** Once TEZG charges commissions it needs Vercel Pro (20 USD a month) or another host (#55) |
+| Neon Free | 1 GB of storage per project; the compute sleeps after a few idle minutes | **The price history fills 1 GB in about three months** at the current load (#57). Once full, writes fail. A pending decision limits it |
+| Cloudflare R2 | 10 GB stored, 1 M writes and 10 M reads a month, no egress fees | Asks for a payment method to enable R2, but charges nothing inside the allowance |
+| Resend | 3,000 emails a month, 100 a day | The daily cap, on a busy sign-up day |
+| GitHub Actions | Unlimited minutes on a public repository; 2,000 a month on a private one | About 1,000 minutes a month on a private repository: an hourly tick plus the daily catalog load |
+| TCGdex, datos.gov.co, ECB | Public, no key | Nothing |
 
 ## 1. Cloudflare R2: files
 
@@ -58,55 +64,105 @@ Variables: `TEZG_STORAGE=s3`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S
 
 Variables: `RESEND_API_KEY`, and `EMAIL_FROM`, a sender on the verified domain, for example `TEZG <no-responder@tezg.co>`.
 
-## 3. TCGdex: catalog and prices
+## 3. TCGdex and datos.gov.co: catalog, prices and TRM
 
-TCGdex (https://tcgdex.dev) is free and needs no account. A catalog load reads every Scarlet & Violet and Mega Evolution set, and stores each card in English, Spanish and Japanese as a separate catalog entry. Card images are linked from TCGdex's CDN and are not copied. English cards carry TCGplayer's market price in USD, converted to COP with the TRM of the day. Spanish and Japanese cards have no price from this source yet.
+TCGdex (https://tcgdex.dev) is free and needs no account. A catalog load reads every Scarlet & Violet and Mega Evolution set, and stores each card in English, Spanish and Japanese as a separate catalog entry. Card images are linked from TCGdex's CDN and are not copied. A Japanese card without its own image shows its English twin's, labelled (#56).
 
-The first load covers about 12,000 printings and takes several *continue* steps. Later loads only rewrite what changed. For now the admin starts each load from `/admin/catalogo`; a daily catalog job is planned. Read TCGdex's terms before launch.
+Prices come with the cards:
 
-Variables: `TEZG_CATALOG_SOURCE=tcgdex`. `TEZG_TCGDEX_SERIES` (default `sv,me`), `TEZG_TCGDEX_SERIES_JA` (default `SV,M`) and `TEZG_TCGDEX_LANGUAGES` (default `en,es,ja`) narrow the load. `TEZG_CATALOG_SETS`, when set, keeps only those TCGdex set ids. Scrydex (`TEZG_CATALOG_SOURCE=scrydex`, paid) still works as an alternative. The TRM comes from datos.gov.co (`TEZG_FX_SOURCE=datos-gov`) and needs no key.
+- TCGplayer's market price, in USD;
+- Cardmarket's trend price, in euros, converted through the European Central Bank's EUR/USD rate.
 
-## 4. Render: backend, database, scanner
+Both are then converted to COP at the TRM of the day (#54). Read TCGdex's terms before launch.
 
-`render.yaml` at the repository root is a Blueprint that describes all three services.
+Variables:
 
-1. In Render, choose **New → Blueprint** and select this repository. Render reads `render.yaml`.
-2. It then asks for each `sync: false` variable:
-   - `BETTER_AUTH_URL`: the frontend's public origin (step 5), for example `https://tezg.vercel.app`. **It must not be the backend's own address**, or Better Auth refuses every sign-in with "Invalid origin".
-   - the R2 and Resend values from steps 1–2. TCGdex needs none.
-3. Render generates `BETTER_AUTH_SECRET`, `IP_HMAC_KEY` and `JOBS_SECRET`, links `DATABASE_URL` to `tezg-db` and links `CLAMAV_HOST` to `tezg-clamav`.
-4. On every deploy, the image migrates the database (`scripts/db-migrate.mjs`) and then starts the server. Render waits for `/api/health/ready` before it routes traffic.
-5. On its first start, `tezg-clamav` downloads its signature database, which takes a few minutes. Until clamd answers, a promotion out of quarantine fails and the upload can be retried; nothing reaches a readable bucket unscanned.
+- `TEZG_CATALOG_SOURCE=tcgdex`.
+- These narrow the load: `TEZG_TCGDEX_SERIES` (default `sv,me`), `TEZG_TCGDEX_SERIES_JA` (default `SV,M`) and `TEZG_TCGDEX_LANGUAGES` (default `en,es,ja`).
+- `TEZG_CATALOG_SETS`, when set, keeps only those TCGdex set ids.
+- `TEZG_FX_SOURCE=datos-gov` takes the TRM from datos.gov.co and needs no key.
 
-The service URL is `https://tezg-backend.onrender.com` if that name is free. If Render gives it another name, change it in the frontend's `vercel.json`.
+## 4. Neon: the database
 
-## 5. Vercel: frontend
+1. Create a Neon project on the Free plan, in **AWS US East (N. Virginia)**, next to Vercel's `iad1` region where the backend runs (`vercel.json`). Its default database works; the migration creates the tables.
+2. Neon shows two connection strings: the **pooled** one (its host has `-pooler`) and the **direct** one. The app uses the pooled one as `DATABASE_URL`. Production builds migrate through the direct one, `DATABASE_URL_UNPOOLED`, because the pooler drops the lock the migration holds.
 
-1. In Vercel, import the **tezg-frontend** repository. Its `vercel.json` sets the Vite build, the SPA fallback, the headers, and the `/api/*` rewrite to the backend.
-2. No environment variables are needed: the app calls `/api/*` on its own origin.
-3. Put the resulting origin (or the custom domain you add) into the backend's `BETTER_AUTH_URL` and into the R2 CORS rule.
+   Connecting Neon from the Vercel Marketplace (*Storage → Neon*) creates the project and sets both variables on the backend project for you.
 
-## 6. Scheduled jobs
+## 5. Vercel: the backend
 
-`.github/workflows/jobs-tick.yml` calls the job routes. Set the repository secrets `TEZG_URL` (the frontend origin works, since it proxies `/api/*`) and `JOBS_SECRET` (copy it from the Render service). Then uncomment its `schedule:` block.
+1. In Vercel, import **this repository** and set **Root Directory** to `backend`. Vercel reads `backend/vercel.json`:
+   - it installs with `npm ci`;
+   - it builds with `scripts/vercel-migrate.mjs`, then `prisma generate`, then `next build`;
+   - it runs the functions in `iad1`.
+2. Set the environment variables for *Production*:
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | Neon's pooled and direct strings (step 4), unless the Marketplace set them |
+   | `BETTER_AUTH_URL` | The frontend's public origin (step 6), for example `https://tezg.vercel.app`. **Not the backend's own address**, or Better Auth refuses every sign-in with "Invalid origin" |
+   | `BETTER_AUTH_SECRET`, `IP_HMAC_KEY`, `JOBS_SECRET` | Three different random strings of 32 characters or more, for example from `openssl rand -base64 48` |
+   | `TEZG_PG_POOL_MAX` | `5`: each function instance keeps its own pool, and Neon's pooler serves them all |
+   | `TEZG_CATALOG_SOURCE`, `TEZG_FX_SOURCE` | `tcgdex`, `datos-gov` (step 3) |
+   | `TEZG_STORAGE` and the `S3_*` variables | step 1 |
+   | `TEZG_SCANNER` | `sanitize` (#58) |
+   | `RESEND_API_KEY`, `EMAIL_FROM` | step 2 |
+
+3. Deploy. A production build applies the pending migrations before it builds. If a migration fails, the build fails, and the previous deployment keeps serving. Preview builds skip the migration, so they never touch the production database. Give previews a Neon branch of their own if you want them to work.
+4. Note the production URL, for example `https://tezg-backend.vercel.app`. Vercel assigns another name if that one is taken.
+
+Every variable is described in `backend/.env.example`, and `src/shared-kernel/config.ts` refuses to start when one is malformed.
+
+## 6. Vercel: the frontend
+
+1. In Vercel, import the **tezg-frontend** repository. Its `vercel.json` sets:
+   - the Vite build;
+   - the SPA fallback;
+   - the headers;
+   - the `/api/*` rewrite to the backend.
+2. If the backend's URL from step 5 is not `https://tezg-backend.vercel.app`, change the rewrite's destination in `vercel.json`.
+3. No environment variables are needed: the app calls `/api/*` on its own origin.
+4. Put the resulting origin, or the custom domain you add, into:
+   - the backend's `BETTER_AUTH_URL`, then redeploy the backend;
+   - the R2 CORS rule.
+
+## 7. Scheduled jobs
+
+`.github/workflows/jobs-tick.yml` calls the job routes.
+
+1. Set the repository secrets `TEZG_URL` and `JOBS_SECRET`. `TEZG_URL` can be the frontend origin, since it proxies `/api/*`. `JOBS_SECRET` is the same value as the backend's variable.
+2. Uncomment its `schedule:` block.
+
+What the jobs do:
 
 - `trm-fetch` runs before `catalog-refresh`, so the day's prices convert at the day's TRM.
 - `catalog-refresh` loads the catalog and its prices once per Bogotá day:
-  - before it starts a load, it stores the European Central Bank's EUR/USD rates. Cardmarket's euro prices convert at those rates, then at the TRM. The ECB file is public and needs no key, so nothing configures it;
-  - each call works for up to 4 minutes. The workflow calls it up to 4 times in a row, and the next hourly tick resumes an unfinished load;
+  - before it starts a load, it stores the ECB's EUR/USD rates;
+  - each call works for up to 4 minutes, inside the 300 s a Vercel function may run (`maxDuration` on the job route);
+  - the workflow calls it up to 4 times in a row, and the next hourly tick resumes an unfinished load;
   - a failed load is retried on a later tick, up to 3 loads a day. After a completed load, the job does nothing until the next day;
   - while an admin is driving a load from `/admin/catalogo`, the job answers `busy` and leaves it alone.
 - The workflow's timeout is 25 minutes, to cover those calls.
 
-## 7. First data
+## 8. First data
 
-1. Create the first admin account. Sign up on the site, then promote that account from Render's database shell (*tezg-db → Connect → PSQL*): `UPDATE "User" SET "isAdmin" = true WHERE email = '<your email>';`
-2. Run the morning jobs once by hand: in GitHub, go to *Actions → jobs-tick → Run workflow* with the trigger `daily-morning`. `trm-fetch` stores the TRM. `catalog-refresh` then starts the first catalog load: every Scarlet & Violet and Mega Evolution set from TCGdex, in English, Spanish and Japanese. Hourly ticks finish the load if one run of the workflow does not.
+1. Create the first admin account:
+   1. sign up on the site;
+   2. promote that account from Neon's *SQL Editor*: `UPDATE "User" SET "isAdmin" = true WHERE email = '<your email>';`
+2. Run the morning jobs once by hand: in GitHub, go to *Actions → jobs-tick → Run workflow* with the trigger `daily-morning`.
+   - `trm-fetch` stores the TRM.
+   - `catalog-refresh` then starts the first catalog load.
+
+   A price waits for a TRM covering the day it was observed (AD-CAT-2). The first day's load can therefore defer its prices, and the next day's load stores them (#57).
 3. To follow the load, or to start one by hand, open `/admin/catalogo` as the admin.
 
 ## Checking a deploy
 
 - `GET https://<frontend>/api/health/ready` answers 200.
 - Signing up sends an email that comes from `EMAIL_FROM`.
-- Uploading a verification document reaches the admin's review queue. An EICAR test file is refused with the scanner's message.
-- The catalog shows prices in COP, and each price shows the day it was observed.
+- Uploading a verification document reaches the admin's review queue. A PDF with JavaScript in it is refused with the scanner's message.
+- The catalog shows prices in COP, and each price shows its source and the day it was observed.
+
+## Self-hosting instead
+
+`backend/Dockerfile` still builds a standalone image that migrates the database and then serves on port 3000, for any host that runs containers. Set the same variables. For a clamd daemon instead of the in-process check, set `TEZG_SCANNER=clamav` and `CLAMAV_HOST` (#52).

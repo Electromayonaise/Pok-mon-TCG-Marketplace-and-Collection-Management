@@ -1330,3 +1330,36 @@
   - `config.test.ts` covers the selection rules. `npm run test:ci`.
 - **Artifact changed:** `server/adapters/sanitizer.ts` and its test, `shared-kernel/config.ts` and its test, `app/_server/runtime.ts`, `.env.example`, `scripts/check-deps.mjs`, `package.json`, `package-lock.json`.
 - **Decided by:** Martín, on behalf of both.
+
+### 59. Deployment configuration for the free stack: the backend's Vercel project migrates in its production build, the job route may run 300 s, and the Render Blueprint is removed (feature)
+
+- **Phase:** implementation, after #58. It carries out #55, whose entry changed no artifact.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **`backend/vercel.json` (new).** The backend's Vercel project has `backend` as its Root Directory:
+    - it installs with `npm ci`;
+    - it builds with `node scripts/vercel-migrate.mjs && npx prisma generate && npx next build`;
+    - it runs the functions in `iad1`, next to Neon's AWS US East region.
+  - **`scripts/vercel-migrate.mjs` (new).** It runs `db-migrate.mjs` only when `VERCEL_ENV` is `production`:
+    - the migration happens before `next build`, so a failed migration fails the build and the previous deployment keeps serving. This keeps the image's rule of migrating before serving (#52);
+    - preview and development builds skip it, so they never touch the production database;
+    - it migrates through `DATABASE_URL_UNPOOLED`, Neon's direct URL, when it is set: the pooled URL goes through PgBouncer in transaction mode, which drops the session advisory lock that `db-migrate.mjs` holds.
+  - **`scripts/db-migrate.mjs`** goes on when the `postgres` maintenance database refuses the connection, as a hosted database may, and assumes the app database exists. With `--reset` it still fails. Before this, a Neon role without access to `postgres` would have failed every production build.
+  - **`app/api/jobs/[job]/route.ts`:** `maxDuration = 300`, the most a Vercel function may run. `catalog-refresh` stops its own work at 4 minutes (#55).
+  - **`docs/DEPLOY.md`** is rewritten for the free stack:
+    - a table of each service's free limits, with what runs out first: the Hobby plan's non-commercial rule, Neon's 1 GB, R2's payment method on file, Resend's daily cap and the Actions minutes of a private repository;
+    - one section each for R2, Resend, TCGdex and datos.gov.co, Neon, the backend's and the frontend's Vercel projects, the scheduled jobs and the first data;
+    - the admin is promoted from Neon's SQL Editor;
+    - the Dockerfile stays documented for self-hosting, with ClamAV behind `TEZG_SCANNER=clamav`.
+  - **`render.yaml` is removed.** Its paid plans (the database, the web service and a 2 GB ClamAV service) contradict the pair's rule that no service may charge them.
+  - **tezg-frontend, branch `feat/vercel-config`:** the `/api/:path*` rewrite points at `https://tezg-backend.vercel.app` instead of Render (commit b874dd7).
+- **Agent default:**
+  - Migrating in the build command rather than at the first request, because a function instance may start many times and the build runs once per deployment.
+  - The name `tezg-backend.vercel.app`. Vercel assigns another one if it is taken; `DEPLOY.md` says to change the frontend's rewrite then.
+- **Not verified:** nothing is deployed.
+- **Evidence:**
+  - `npm run db:migrate` in development: 0 new.
+  - The same run as a temporary role refused `CONNECT` on `postgres`: "maintenance database not reachable (permission denied for database "postgres"); assuming tezg_dev exists", then 0 new. The role was dropped and the grant restored.
+  - `npm run test:ci`.
+- **Artifact changed:** `vercel.json` (new), `scripts/vercel-migrate.mjs` (new), `scripts/db-migrate.mjs`, `app/api/jobs/[job]/route.ts`, `docs/DEPLOY.md`, `render.yaml` (removed); tezg-frontend `vercel.json` and `README.md`.
+- **Decided by:** Mateo Rubio, on behalf of both.

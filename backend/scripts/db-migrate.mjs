@@ -20,19 +20,32 @@ const reset = process.argv.includes('--reset');
 const maintenance = new URL(url);
 maintenance.pathname = '/postgres';
 const admin = new pg.Client({ connectionString: maintenance.toString() });
-await admin.connect();
+let reachable = true;
 try {
-  if (reset) {
-    await admin.query(`DROP DATABASE IF EXISTS ${pg.escapeIdentifier(database)} WITH (FORCE)`);
-    console.log(`dropped database ${database}`);
+  await admin.connect();
+} catch (error) {
+  // A hosted database (Neon, decision log Impl-2 #59) may refuse the maintenance database while the app database
+  // already exists. Without --reset there is nothing to do there, so go on: the connection below fails plainly if the
+  // app database is missing.
+  if (reset) throw error;
+  reachable = false;
+  console.log(`maintenance database not reachable (${error.message}); assuming ${database} exists`);
+  await admin.end().catch(() => {});
+}
+if (reachable) {
+  try {
+    if (reset) {
+      await admin.query(`DROP DATABASE IF EXISTS ${pg.escapeIdentifier(database)} WITH (FORCE)`);
+      console.log(`dropped database ${database}`);
+    }
+    const exists = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [database]);
+    if (exists.rowCount === 0) {
+      await admin.query(`CREATE DATABASE ${pg.escapeIdentifier(database)}`);
+      console.log(`created database ${database}`);
+    }
+  } finally {
+    await admin.end();
   }
-  const exists = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [database]);
-  if (exists.rowCount === 0) {
-    await admin.query(`CREATE DATABASE ${pg.escapeIdentifier(database)}`);
-    console.log(`created database ${database}`);
-  }
-} finally {
-  await admin.end();
 }
 
 const client = new pg.Client({ connectionString: url });
