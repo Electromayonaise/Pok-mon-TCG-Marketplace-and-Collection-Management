@@ -118,6 +118,10 @@ describe('TCGdex codes', () => {
     expect(cardmarketIdOf({ id: 'x', thirdParty: { cardmarket: -3 } } as never)).toBeNull();
     expect(cardmarketIdOf({ id: 'x', thirdParty: { cardmarket: '850584' } } as never)).toBeNull();
     expect(cardmarketIdOf(null)).toBeNull();
+    // Security review of #64: an id past the INT column would abort the batch that stores it.
+    expect(cardmarketIdOf({ id: 'x', thirdParty: { cardmarket: 2_147_483_647 } } as never)).toBe(2_147_483_647);
+    expect(cardmarketIdOf({ id: 'x', thirdParty: { cardmarket: 2_147_483_648 } } as never)).toBeNull();
+    expect(cardmarketIdOf({ id: 'x', thirdParty: { cardmarket: 1.5 } } as never)).toBeNull();
   });
 
   it("cleans Cardmarket's product names for display: attack and promo tags off, Energy symbols and Nidoran's sex spelled, short tags kept", () => {
@@ -128,6 +132,8 @@ describe('TCGdex codes', () => {
     expect(englishProductName('Nidoran [F]')).toBe('Nidoran ♀');
     expect(englishProductName('Unown [A]')).toBe('Unown [A]');
     expect(englishProductName("  Grimsley's   Move ")).toBe("Grimsley's Move");
+    // Control and bidirectional-override characters are dropped (security review of #64).
+    expect(englishProductName('Pika'+'\u202e'+'chu'+'\u0000')).toBe('Pikachu');
   });
 
   it("keeps the platform's own instant, caps one in the future at now, and reads a bare date as noon in Bogotá", () => {
@@ -278,18 +284,34 @@ describe('TcgdexFeed', () => {
       { idProduct: 900001, name: 'Nitro [R] Energy', idMetacard: null },
       { idProduct: 0, name: 'Broken', idMetacard: 1 },
       { idProduct: 900002, name: '', idMetacard: 2 },
+      { idProduct: 2_147_483_648, name: 'Too big', idMetacard: 3 },
+      { idProduct: 900003, name: 'x'.repeat(201), idMetacard: 4 },
+      { idProduct: 900004, name: 'Metacard too big', idMetacard: 2_147_483_648 },
+      null,
     ];
     const feed = feedOver({ fetch: (async (input: string | URL) => { asked.push(String(input)); return Response.json({ version: 1, products }); }) as typeof fetch, calls: [] });
     expect(await feed.productCatalog()).toEqual([
       { productId: 850584, metacardId: 454817, name: "Grimsley's Move" },
       { productId: 857665, metacardId: 454817, name: "Grimsley's Move" },
       { productId: 900001, metacardId: null, name: 'Nitro Fire Energy' },
+      { productId: 900004, metacardId: null, name: 'Metacard too big' },
     ]);
     expect(asked).toEqual(['https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_6.json']);
     const down = feedOver({ fetch: (async () => new Response('no', { status: 503 })) as typeof fetch, calls: [] });
     await expect(down.productCatalog()).rejects.toMatchObject({ code: 'FeedUnavailable' });
     const unreachable = feedOver({ fetch: (async () => { throw new TypeError('fetch failed'); }) as typeof fetch, calls: [] });
     await expect(unreachable.productCatalog()).rejects.toMatchObject({ code: 'FeedUnavailable' });
+    // Security review of #64: an answer over 64 MB is refused, by its declared length or while it is read; so is one that is not JSON.
+    const declared = feedOver({ fetch: (async () => new Response('{}', { headers: { 'content-length': String(65 * 1024 * 1024) } })) as typeof fetch, calls: [] });
+    await expect(declared.productCatalog()).rejects.toMatchObject({ code: 'FeedUnavailable' });
+    const chunk = new Uint8Array(1024 * 1024);
+    let sent = 0;
+    const endless = new ReadableStream<Uint8Array>({ pull(controller) { sent++; controller.enqueue(chunk); } });
+    const streamed = feedOver({ fetch: (async () => new Response(endless)) as typeof fetch, calls: [] });
+    await expect(streamed.productCatalog()).rejects.toMatchObject({ code: 'FeedUnavailable' });
+    expect(sent).toBeLessThan(70);
+    const garbled = feedOver({ fetch: (async () => new Response('<html>')) as typeof fetch, calls: [] });
+    await expect(garbled.productCatalog()).rejects.toMatchObject({ code: 'FeedUnavailable' });
   });
 
   it('retries a 5xx after each pause; refuses an unknown series or set; records why a call failed', async () => {

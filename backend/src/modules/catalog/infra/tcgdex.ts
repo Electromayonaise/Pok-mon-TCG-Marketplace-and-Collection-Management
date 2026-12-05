@@ -197,11 +197,23 @@ function imageFor(segment: Segment, brief: ApiCardBrief, record: ApiCard | null)
  * A Spanish row reads the English record, so it names the English product.
  */
 export function cardmarketIdOf(card: ApiCard | null): number | null {
-  const id = card?.thirdParty?.cardmarket ?? card?.pricing?.cardmarket?.idProduct;
-  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
+  return cardmarketId(card?.thirdParty?.cardmarket ?? card?.pricing?.cardmarket?.idProduct);
+}
+
+/** The largest id the `INT` columns hold: a larger one would abort the statement that stores it, and with it the batch. */
+export const MAX_CARDMARKET_ID = 2_147_483_647;
+/** A Cardmarket product or metacard id the catalog can store, else null. */
+export function cardmarketId(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= MAX_CARDMARKET_ID ? value : null;
 }
 
 const TRAILING_TAG = /\s*\[[^\]]{3,}\]$/;
+// eslint-disable-next-line no-control-regex -- removing control characters is the point.
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+/** The catalog's name limit (`char_length(name) BETWEEN 1 AND 200`): a longer product name is not kept. */
+const MAX_PRODUCT_NAME = 200;
+/** About four times today's file (about 14 MB): a larger answer is refused, not parsed. */
+const MAX_CATALOG_BYTES = 64 * 1024 * 1024;
 /**
  * A Cardmarket product name as a card name (decision log Impl-2 #64). Cardmarket tells printings apart with a trailing
  * bracket of attacks or a promo code ("Wigglytuff [Round | Seismic Toss]", "Fukuoka's Pikachu [SV-P]"), dropped here;
@@ -209,7 +221,8 @@ const TRAILING_TAG = /\s*\[[^\]]{3,}\]$/;
  * and Nidoran's sex is [M] or [F].
  */
 export function englishProductName(raw: string): string {
-  let name = raw.trim();
+  // Control and bidirectional-override characters never belong in a card name: dropped before anything else.
+  let name = raw.replace(CONTROL_CHARS, '').trim();
   while (TRAILING_TAG.test(name)) name = name.replace(TRAILING_TAG, '');
   name = name.replace(/\[([A-Z])\](?= Energy\b)/g, (whole, s: string) => ENERGY_SYMBOLS[s] ?? whole);
   name = name.replace(/^(.*Nidoran) \[([MF])\]/, (_, n: string, s: string) => `${n} ${s === 'M' ? '♂' : '♀'}`);
@@ -378,12 +391,19 @@ export class TcgdexFeed implements CatalogFeedSource {
       throw Object.assign(new Error(`Cardmarket catalog unreachable (${error instanceof Error ? error.name : 'unknown'})`, { cause: error }), { code: 'FeedUnavailable' });
     }
     if (!response.ok) throw Object.assign(new Error(`Cardmarket catalog answered ${response.status}`), { code: 'FeedUnavailable' });
-    const body = (await response.json()) as { products?: { idProduct?: unknown; idMetacard?: unknown; name?: unknown }[] };
-    const id = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null);
-    return (body.products ?? []).flatMap((p) => {
-      const productId = id(p.idProduct);
-      const name = typeof p.name === 'string' ? englishProductName(p.name) : '';
-      return productId !== null && name !== '' ? [{ productId, metacardId: id(p.idMetacard), name }] : [];
+    let body: { products?: unknown };
+    try {
+      body = JSON.parse(await boundedText(response, MAX_CATALOG_BYTES)) as typeof body;
+    } catch (error) {
+      throw Object.assign(new Error(`Cardmarket catalog unreadable (${error instanceof Error ? error.message : 'unknown'})`, { cause: error }), { code: 'FeedUnavailable' });
+    }
+    const products = (Array.isArray(body?.products) ? body.products : []) as ({ idProduct?: unknown; idMetacard?: unknown; name?: unknown } | null)[];
+    return products.flatMap((p) => {
+      const productId = cardmarketId(p?.idProduct);
+      const name = typeof p?.name === 'string' ? englishProductName(p.name) : '';
+      return productId !== null && name !== '' && [...name].length <= MAX_PRODUCT_NAME
+        ? [{ productId, metacardId: cardmarketId(p!.idMetacard), name }]
+        : [];
     });
   }
 
@@ -422,4 +442,25 @@ export class TcgdexFeed implements CatalogFeedSource {
       await this.wait(delays[attempt]!);
     }
   }
+}
+
+/** A response's body as text, refused once it passes `maxBytes` (by its declared length, else while reading). */
+async function boundedText(response: Response, maxBytes: number): Promise<string> {
+  const declared = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`answer of ${declared} bytes is over ${maxBytes}`);
+  if (response.body === null) return '';
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error(`answer is over ${maxBytes} bytes`);
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
 }

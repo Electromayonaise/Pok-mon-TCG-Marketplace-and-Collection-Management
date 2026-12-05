@@ -1588,3 +1588,28 @@
     - `CatalogPage.tsx`, `CardDetailPage.tsx`;
     - `src/ui/patterns/page.module.css`.
 - **Decided by:** Martín, on behalf of both.
+
+### 65. Cardmarket ids, product names and the catalog download are bounded (fix)
+
+- **Phase:** implementation, after #64. An automated security review of #64 found three inputs from outside that were not bounded:
+  - **A product id past `INT`.** A feed row's `cardmarketProductId` was checked as a safe integer, but the column is `INT`. One id above 2,147,483,647 would make `linkProducts` throw and abort the whole batch. The run would then sit on its lease, and every retry would fail the same way.
+  - **Product names.** Cardmarket's names were stored as the English name with no length limit and no control-character filter. The page escapes text, so this was not an XSS, but a name could carry bidirectional overrides or run past the catalog's 200-character limit.
+  - **The catalog download.** It was parsed whole, with no size limit.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **Ids up to 2,147,483,647 only.** This applies to the product id of a feed row (`cardmarketIdOf` and the service's check) and to the product and metacard ids of the catalog (`cardmarketId`). A larger id is treated as missing: no link, and the batch applies.
+  - **Names are cleaned, then capped.** `englishProductName` first drops C0 and C1 control characters and the bidirectional marks and overrides (U+061C, U+200E/F, U+202A–E, U+2066–9). A product whose cleaned name is longer than 200 characters is skipped, the limit `validateRow` applies to a feed name.
+  - **The download stops at 64 MB,** about four times today's file of about 14 MB. A larger declared length is refused before reading, and an undeclared one when the count passes the limit. A body that is not JSON is also `FeedUnavailable`, so the run completes and the audit records the failure, as it does for a failed download.
+- **Agent default:**
+  - **Batch errors are not routed through `failRun`.** The review also suggested failing the run on any repository error inside a batch. That would turn a passing database error into a failed run, where today the lease expires and the next call retries. The input that could fail every retry is now bounded, so the retry behaviour stays.
+  - **`applyProductCatalog` is not split into chunks.** It writes only products already linked to our entries, which is bounded by the catalog's size, not by Cardmarket's.
+- **Evidence:**
+  - `tcgdex.test.ts`:
+    - ids at and past the limit, and a fractional one;
+    - a name with an override and a NUL;
+    - catalog entries with too-large ids, a 201-character name and a null;
+    - a declared 65 MB answer, an endless stream stopped before 70 MB, and an HTML body.
+  - `cat.v2-twins.test.ts`: a row with an id past `INT` is not linked, and the rest of the batch still links.
+  - The catalog suite: 12 files, 153 tests. `tsc` and `eslint`. `npm run test:ci`.
+- **Artifact changed:** `catalog/infra/tcgdex.ts`, `catalog/application/cat.v2.ts` and their tests.
+- **Decided by:** Mateo Rubio, on behalf of both.

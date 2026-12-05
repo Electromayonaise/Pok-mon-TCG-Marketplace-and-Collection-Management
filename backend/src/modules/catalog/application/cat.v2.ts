@@ -88,6 +88,8 @@ const DAY_MS = 86_400_000;
 const MAX_PAGE_SIZE = 100;
 /** P-CAT.match (AD-DSC-2 rule 2): more matches than this answer `tooBroad`. */
 const MAX_MATCH = 20_000;
+/** The largest value of the `INT` column a Cardmarket product id is stored in: a larger one would abort the whole batch. */
+const MAX_INT = 2_147_483_647;
 
 const plus = (instant: Date, ms: number): IsoInstant => new Date(instant.getTime() + ms).toISOString();
 /** A Decision under a code whose §13 template reads only `inputs` (AD-SYS-1 rule 6). */
@@ -384,7 +386,7 @@ export class CatServiceV2 implements CatV2UseCases {
       if (result.outcome === 'quarantinedKindChanged') counts.quarantined++;
       else counts[result.outcome]++;
       const productId = raw.cardmarketProductId;
-      if (result.outcome !== 'quarantinedKindChanged' && typeof productId === 'number' && Number.isSafeInteger(productId) && productId > 0) {
+      if (result.outcome !== 'quarantinedKindChanged' && typeof productId === 'number' && Number.isInteger(productId) && productId > 0 && productId <= MAX_INT) {
         products.push({ externalKey: verdict.row.externalKey, productId });
       }
       if (verdict.price !== null && result.outcome !== 'quarantinedKindChanged') {

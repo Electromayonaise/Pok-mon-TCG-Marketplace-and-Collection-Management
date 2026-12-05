@@ -264,6 +264,10 @@ describe('CatServiceV2 image twins (CAT-1.twins, decision log Impl-2 #56)', () =
     expect(await productOf('sv1-2')).toEqual([{ p: null, m: null, n: null }]);
     await completeRun('run2', feedOf([feedRow(1, { cardmarketProductId: 735001 }), feedRow(2)]));
     expect(await productOf('sv1-1')).toEqual([{ p: 735001, m: null, n: null }]);
+    // Security review of #64: an id past the INT column is not linked, and the batch still applies.
+    await completeRun('run3', feedOf([feedRow(1, { cardmarketProductId: 2_147_483_648 }), feedRow(2, { cardmarketProductId: 735002 })]));
+    expect(await productOf('sv1-1')).toEqual([{ p: 735001, m: null, n: null }]);
+    expect(await productOf('sv1-2')).toEqual([{ p: 735002, m: null, n: null }]);
     expect(await rows(db, 'CatalogEntryRevision')).toEqual([]);
   });
 });
