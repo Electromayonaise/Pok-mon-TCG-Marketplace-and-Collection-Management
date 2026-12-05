@@ -13688,6 +13688,10 @@ components:
             - type: "string"
               pattern: "^[a-z][0-9a-z]{23}$"
             - type: "null"
+        nameEn:
+          anyOf:
+            - type: "string"
+            - type: "null"
       required:
         - "catalogEntryId"
         - "setId"

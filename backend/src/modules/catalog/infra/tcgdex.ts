@@ -16,7 +16,7 @@
 // The Pokémon filter is the English species name of the card's first Pokédex number, in every language, so one search
 // finds a card whatever language it is printed in.
 import { setTimeout as pause } from 'node:timers/promises';
-import type { CatalogFeedSource, FeedSourceRow, FeedSourceSet } from '../../../shared-kernel/external.js';
+import type { CatalogFeedSource, CatalogProduct, FeedSourceRow, FeedSourceSet } from '../../../shared-kernel/external.js';
 import type { CatalogLanguage } from '../domain/cat.js';
 import { speciesName } from './pokedex.js';
 import { COLOURS, isoDate, numberOf, styleOf } from './pokemontcg.js';
@@ -32,6 +32,8 @@ export interface TcgdexFeedOptions {
   setIds?: readonly string[] | null;
   fetch?: typeof fetch;
   baseUrl?: string;
+  /** Cardmarket's product catalog (decision log Impl-2 #64); tests point it at a fixture. */
+  cardmarketCatalogUrl?: string;
   /** Per request; a slower answer fails the run with `FeedUnavailable`. */
   timeoutMs?: number;
   /**
@@ -73,6 +75,8 @@ interface ApiCard {
   dexId?: number[];
   illustrator?: string;
   image?: string;
+  /** The card's product ids at the marketplaces (decision log Impl-2 #64). */
+  thirdParty?: { cardmarket?: number | null } | null;
   pricing?: {
     tcgplayer?: ({ updated?: string } & Record<string, TcgplayerVariant | string | undefined>) | null;
     cardmarket?: ({ updated?: string; unit?: string } & Record<string, number | string | null | undefined>) | null;
@@ -86,6 +90,12 @@ interface Plan { at: number; sets: FeedSourceSet[]; segments: Segment[]; totalRo
 const SOURCE_NAME = 'tcgdex';
 const PRICE_SOURCE = 'tcgplayer';
 const EUR_PRICE_SOURCE = 'cardmarket';
+/** Decision log Impl-2 #64: Cardmarket's public product catalog of Pokémon singles (category 6), free and keyless. */
+const CARDMARKET_CATALOG_URL = 'https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_6.json';
+/** Cardmarket's symbol for a type, as it writes it inside an Energy's name ("Nitro [R] Energy"). */
+const ENERGY_SYMBOLS: Record<string, string> = {
+  G: 'Grass', R: 'Fire', W: 'Water', L: 'Lightning', P: 'Psychic', F: 'Fighting', D: 'Darkness', M: 'Metal', Y: 'Fairy', N: 'Dragon', C: 'Colorless',
+};
 /** Cardmarket's figures read first to last: the trend, then the 30-day and all-time averages; the holo ones after. */
 const CARDMARKET_FIELDS = ['trend', 'avg30', 'avg', 'trend-holo', 'avg30-holo', 'avg-holo'];
 /** International promo sets ("SVP", "MEP"), whose Spanish listing often has no image. */
@@ -182,6 +192,30 @@ function imageFor(segment: Segment, brief: ApiCardBrief, record: ApiCard | null)
   return PROMO_SET.test(segment.setCode) || categoryOf(record) === 'energy' ? imageOf(record?.image) : null;
 }
 
+/**
+ * Decision log Impl-2 #64: the card's Cardmarket product, from TCGdex's third-party ids, else its Cardmarket price block.
+ * A Spanish row reads the English record, so it names the English product.
+ */
+export function cardmarketIdOf(card: ApiCard | null): number | null {
+  const id = card?.thirdParty?.cardmarket ?? card?.pricing?.cardmarket?.idProduct;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+const TRAILING_TAG = /\s*\[[^\]]{3,}\]$/;
+/**
+ * A Cardmarket product name as a card name (decision log Impl-2 #64). Cardmarket tells printings apart with a trailing
+ * bracket of attacks or a promo code ("Wigglytuff [Round | Seismic Toss]", "Fukuoka's Pikachu [SV-P]"), dropped here;
+ * a short tag stays ("Unown [A]"). Inside an Energy's name a type is a symbol ("Nitro [R] Energy" is Nitro Fire Energy),
+ * and Nidoran's sex is [M] or [F].
+ */
+export function englishProductName(raw: string): string {
+  let name = raw.trim();
+  while (TRAILING_TAG.test(name)) name = name.replace(TRAILING_TAG, '');
+  name = name.replace(/\[([A-Z])\](?= Energy\b)/g, (whole, s: string) => ENERGY_SYMBOLS[s] ?? whole);
+  name = name.replace(/^(.*Nidoran) \[([MF])\]/, (_, n: string, s: string) => `${n} ${s === 'M' ? '♂' : '♀'}`);
+  return name.replace(/\s+/g, ' ').trim();
+}
+
 /** One printing as a feed row. `record` is the card record its attributes come from (English for a Spanish row). */
 export function rowOf(segment: Segment, brief: ApiCardBrief, record: ApiCard | null, nowMs = Number.POSITIVE_INFINITY): FeedSourceRow {
   const price = segment.language === 'en' ? tcgplayerPriceOf(record, nowMs) : null;
@@ -203,6 +237,7 @@ export function rowOf(segment: Segment, brief: ApiCardBrief, record: ApiCard | n
     eurCents: eur?.eurCents ?? null,
     eurObservedAt: eur?.observedAt ?? null,
     eurPriceSource: eur ? EUR_PRICE_SOURCE : null,
+    cardmarketProductId: cardmarketIdOf(record),
   };
 }
 
@@ -329,6 +364,27 @@ export class TcgdexFeed implements CatalogFeedSource {
       segments.push({ language: 'ja', setCode, era, cards: sorted(set) });
     }
     return { at: this.now(), sets, segments, totalRows: segments.reduce((n, s) => n + s.cards.length, 0) };
+  }
+
+  /**
+   * Decision log Impl-2 #64: Cardmarket's product catalog, each product with its metacard and English name. One download
+   * of about 14 MB after a completed run; a malformed entry is skipped, a failed download throws `FeedUnavailable`.
+   */
+  async productCatalog(): Promise<CatalogProduct[]> {
+    let response: Response;
+    try {
+      response = await this.fetch(this.options.cardmarketCatalogUrl ?? CARDMARKET_CATALOG_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(this.timeoutMs * 4) });
+    } catch (error) {
+      throw Object.assign(new Error(`Cardmarket catalog unreachable (${error instanceof Error ? error.name : 'unknown'})`, { cause: error }), { code: 'FeedUnavailable' });
+    }
+    if (!response.ok) throw Object.assign(new Error(`Cardmarket catalog answered ${response.status}`), { code: 'FeedUnavailable' });
+    const body = (await response.json()) as { products?: { idProduct?: unknown; idMetacard?: unknown; name?: unknown }[] };
+    const id = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null);
+    return (body.products ?? []).flatMap((p) => {
+      const productId = id(p.idProduct);
+      const name = typeof p.name === 'string' ? englishProductName(p.name) : '';
+      return productId !== null && name !== '' ? [{ productId, metacardId: id(p.idMetacard), name }] : [];
+    });
   }
 
   /** One card record by "{language}/{id}", fetched once per plan; null when TCGdex has none (the row keeps its listing). */

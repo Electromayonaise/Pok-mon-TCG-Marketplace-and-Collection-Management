@@ -2,7 +2,7 @@
 // 003_create_catalog.sql (git 853449c:docs/solu-1/planning/schemas/); the Solu-2 PgCatRepository at
 // the end is bound to _bmad-output/planning-artifacts/detailed-design/schemas.
 import { NotImplementedError } from '../../../shared-kernel/errors.js';
-import type { FeedSourceSet } from '../../../shared-kernel/external.js';
+import type { CatalogProduct, FeedSourceSet } from '../../../shared-kernel/external.js';
 import type { Sql, Tx } from '../../../shared-kernel/ports.js';
 import type { CuidId, IsoDate, IsoInstant } from '../../../shared-kernel/types.js';
 import type { Breaker, BreakerState } from '../domain/breaker.js';
@@ -91,7 +91,7 @@ const ENTRY_COLUMNS = `e.id AS "catalogEntryId", e."setId", (SELECT cs.code FROM
          CASE WHEN e.language <> 'en' AND e."imageUrl" LIKE 'https://assets.tcgdex.net/en/%' THEN 'english' ELSE 'own' END
        WHEN e."imageTwinEntryId" IS NOT NULL AND EXISTS (SELECT 1 FROM "CatalogEntry" t WHERE t.id = e."imageTwinEntryId" AND t."imageUrl" IS NOT NULL) THEN 'twin'
   END AS "imageSource",
-  CASE WHEN e."imageUrl" IS NULL THEN e."imageTwinEntryId" END AS "imageTwinEntryId"`;
+  CASE WHEN e."imageUrl" IS NULL THEN e."imageTwinEntryId" END AS "imageTwinEntryId", e."englishName" AS "nameEn"`;
 /**
  * Decision log Impl-2 #56: the name class two printings of one card share in English and in Japanese: Mega, ex, and a
  * trainer's Pokémon ("Team Rocket's Mewtwo ex", ロケット団のミュウツーex). The Pokémon itself is compared by its English
@@ -102,17 +102,29 @@ const TWIN_CLASS = `concat_ws(',',
   CASE WHEN name ~ 'ex$' THEN 'ex' END,
   CASE WHEN name ~ '''s |の' THEN 'owned' END)`;
 /**
+ * Decision log Impl-2 #64: the regional form a name carries in either language ("Paldean Tauros", パルデア ケンタロス).
+ * The English name of a Japanese card is matched by Pokémon, name class and this form, so a regional printing never
+ * makes the plain one ambiguous.
+ */
+const REGION = `CASE
+  WHEN name ~ '^(Alolan |アローラ)' THEN 'alola'
+  WHEN name ~ '^(Galarian |ガラル)' THEN 'galar'
+  WHEN name ~ '^(Hisuian |ヒスイ)' THEN 'hisui'
+  WHEN name ~ '^(Paldean |パルデア)' THEN 'paldea'
+END`;
+/**
  * Decision log Impl-2 #56 and #61: how a rarity is printed, regular, full art or gold. Printings of one Pokémon by one
  * artist in two of these styles are different pictures, so a twin is refused when both sides are known and disagree:
  * a gold Mega Hyper Rare is not the image of a silver full-art Ultra Rare. A rarity the feed leaves empty or 'None' (the
- * Japanese deck sets) is regular art; a rarity whose art varies is unknown (NULL) and decides nothing.
+ * Japanese deck sets) is regular art; a rarity whose art varies is unknown (NULL) and decides nothing. A promo is one of
+ * these (#64): an English promo reprints regular art as often as a Japanese illustration rare.
  */
 const ART_STYLE = `CASE
   WHEN lower(rarity) IN ('hyper rare', 'mega hyper rare') THEN 'gold'
   WHEN lower(rarity) IN ('illustration rare', 'special illustration rare', 'ultra rare', 'mega attack rare',
     'shiny ultra rare', 'secret rare', 'black white rare') THEN 'full'
   WHEN rarity IS NULL OR lower(rarity) IN ('', 'none', 'common', 'uncommon', 'rare', 'double rare', 'ace spec rare',
-    'shiny rare', 'promo') THEN 'regular'
+    'shiny rare') THEN 'regular'
 END`;
 const BROWSE_ORDER = `"setId", "numberSort", id`;
 
@@ -391,27 +403,85 @@ export class PgCatRepository implements CatRepository {
     return rows.map(observed);
   }
 
-  async assignImageTwins(tx: Tx): Promise<{ linked: number; changed: number }> {
+  async linkProducts(tx: Tx, links: { externalKey: string; productId: number }[]): Promise<void> {
+    if (links.length === 0) return;
+    await tx.query(
+      `UPDATE "CatalogEntry" c SET "cardmarketProductId" = v.pid
+       FROM unnest($1::text[], $2::int[]) AS v(key, pid)
+       WHERE c."externalKey" = v.key AND c."cardmarketProductId" IS DISTINCT FROM v.pid`,
+      [links.map((l) => l.externalKey), links.map((l) => l.productId)],
+    );
+  }
+
+  async applyProductCatalog(tx: Tx, products: CatalogProduct[]): Promise<number> {
+    const { rows } = await tx.query<{ pid: number }>(
+      `SELECT DISTINCT "cardmarketProductId" AS pid FROM "CatalogEntry" WHERE "cardmarketProductId" IS NOT NULL`,
+    );
+    const linked = new Set(rows.map((r) => r.pid));
+    const hits = new Map<number, CatalogProduct>();
+    for (const product of products) if (linked.has(product.productId)) hits.set(product.productId, product);
+    if (hits.size === 0) return 0;
+    const list = [...hits.values()];
+    await tx.query(
+      `UPDATE "CatalogEntry" c SET "cardmarketMetacardId" = v.meta, "cardmarketName" = v.name
+       FROM unnest($1::int[], $2::int[], $3::text[]) AS v(pid, meta, name)
+       WHERE c."cardmarketProductId" = v.pid
+         AND (c."cardmarketMetacardId" IS DISTINCT FROM v.meta OR c."cardmarketName" IS DISTINCT FROM v.name)`,
+      [list.map((p) => p.productId), list.map((p) => p.metacardId), list.map((p) => p.name)],
+    );
+    const { rows: covered } = await tx.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM "CatalogEntry" WHERE "cardmarketProductId" = ANY($1::int[])`,
+      [list.map((p) => p.productId)],
+    );
+    return covered[0]!.n;
+  }
+
+  async assignImageTwins(tx: Tx): Promise<{ linked: number; changed: number; named: number }> {
     const { rows } = await tx.query<{ linked: number; changed: number }>(
       `WITH card AS (
-         SELECT id, "setId", language, "imageUrl", pokemon, artist, lower(rarity) AS rarity, ${TWIN_CLASS} AS cls, ${ART_STYLE} AS art
-         FROM "CatalogEntry" WHERE kind = 'card' AND language IN ('ja', 'en') AND pokemon IS NOT NULL AND artist IS NOT NULL
+         SELECT id, "setId", language, "imageUrl", pokemon, lower(trim(artist)) AS artist, lower(rarity) AS rarity,
+           "cardmarketMetacardId" AS meta, ${TWIN_CLASS} AS cls, ${ART_STYLE} AS art
+         FROM "CatalogEntry"
+         WHERE kind = 'card' AND language IN ('ja', 'en')
+           AND ((pokemon IS NOT NULL AND artist IS NOT NULL) OR "cardmarketMetacardId" IS NOT NULL)
        ),
-       en AS (SELECT * FROM card WHERE language = 'en' AND "imageUrl" IS NOT NULL),
+       en AS (SELECT * FROM card WHERE language = 'en'),
        ja AS (SELECT * FROM card WHERE language = 'ja'),
-       -- Each Japanese set's English counterpart: the set sharing the most Pokémon, artist and name class, at least 3.
+       -- Decision log Impl-2 #64: one card on both sides. Cardmarket's metacard, when both printings carry one, names
+       -- the card in every language (trainers and energies included), and the artist must agree, or both be unknown;
+       -- without it, the Pokémon, the artist and the name class of #56.
+       pair AS (
+         SELECT j.id AS "jaId", j."setId" AS "jaSet", j."imageUrl" AS "jaImage", j.rarity AS "jaRarity", j.art AS "jaArt",
+           e.id AS "enId", e."setId" AS "enSet", e.rarity AS "enRarity", e.art AS "enArt", TRUE AS "byMeta"
+         FROM ja j JOIN en e ON e.meta = j.meta AND e.artist IS NOT DISTINCT FROM j.artist
+         UNION ALL
+         SELECT j.id, j."setId", j."imageUrl", j.rarity, j.art, e.id, e."setId", e.rarity, e.art, FALSE
+         FROM ja j JOIN en e ON e.pokemon = j.pokemon AND e.artist = j.artist AND e.cls = j.cls
+         WHERE j.meta IS NULL OR e.meta IS NULL
+       ),
+       -- Each Japanese set's English counterpart: the set sharing the most such cards, at least 3.
        setmap AS (
-         SELECT DISTINCT ON (j."setId") j."setId" AS "jaSet", e."setId" AS "enSet"
-         FROM ja j JOIN en e USING (pokemon, artist, cls)
-         GROUP BY j."setId", e."setId" HAVING count(DISTINCT j.id) >= 3
-         ORDER BY j."setId", count(DISTINCT j.id) DESC, e."setId"
+         SELECT DISTINCT ON ("jaSet") "jaSet", "enSet" FROM pair
+         GROUP BY "jaSet", "enSet" HAVING count(DISTINCT "jaId") >= 3
+         ORDER BY "jaSet", count(DISTINCT "jaId") DESC, "enSet"
        ),
        cand AS (
-         SELECT j.id AS "jaId", e.id AS "enId", COALESCE(e."setId" = m."enSet", FALSE) AS "inSet", j.rarity IS NOT DISTINCT FROM e.rarity AS "sameRarity"
-         FROM ja j JOIN en e USING (pokemon, artist, cls) LEFT JOIN setmap m ON m."jaSet" = j."setId"
-         WHERE j."imageUrl" IS NULL AND (j.art IS NULL OR e.art IS NULL OR j.art = e.art)
+         SELECT p."jaId", p."enId", COALESCE(p."enSet" = m."enSet", FALSE) AS "inSet", p."jaRarity" IS NOT DISTINCT FROM p."enRarity" AS "sameRarity",
+           -- #64: one card by one artist in regular art (a Japanese promo or deck card counts as regular), printed again.
+           p."byMeta" AND p."enArt" = 'regular' AND COALESCE(p."jaArt", 'regular') = 'regular' AS reprint, s."releaseDate" AS released,
+           -- #64: a Japanese rarity of 'None' (a deck or collection card) is regular art, but collections also reprint
+           -- illustration rares under it: the same card by its artist in another style, only when nothing regular matches.
+           NOT (p."jaArt" IS NULL OR p."enArt" IS NULL OR p."jaArt" = p."enArt") AS lenient
+         FROM pair p LEFT JOIN setmap m ON m."jaSet" = p."jaSet" JOIN "CatalogSet" s ON s.id = p."enSet"
+         WHERE p."jaImage" IS NULL
+           AND (p."jaArt" IS NULL OR p."enArt" IS NULL OR p."jaArt" = p."enArt" OR (p."byMeta" AND p."jaRarity" = 'none'))
        ),
-       -- The narrowest unique match: in the mapped set, then narrowed by rarity; else across sets, then by rarity.
+       kept AS (
+         SELECT * FROM (SELECT *, bool_and(lenient) OVER (PARTITION BY "jaId") AS "onlyLenient" FROM cand) c
+         WHERE NOT lenient OR "onlyLenient"
+       ),
+       -- The narrowest unique match: in the mapped set, then narrowed by rarity; else across sets, then by rarity; else
+       -- (#64) the first English printing of a regular-art reprint, the picture every reprint repeats.
        pick AS (
          SELECT "jaId", CASE
            WHEN count(*) FILTER (WHERE "inSet") = 1 THEN min("enId") FILTER (WHERE "inSet")
@@ -419,8 +489,9 @@ export class PgCatRepository implements CatRepository {
              CASE WHEN count(*) FILTER (WHERE "inSet" AND "sameRarity") = 1 THEN min("enId") FILTER (WHERE "inSet" AND "sameRarity") END
            WHEN count(*) = 1 THEN min("enId")
            WHEN count(*) FILTER (WHERE "sameRarity") = 1 THEN min("enId") FILTER (WHERE "sameRarity")
+           ELSE (array_agg("enId" ORDER BY released NULLS LAST, "enId") FILTER (WHERE reprint))[1]
          END AS twin
-         FROM cand GROUP BY "jaId"
+         FROM kept GROUP BY "jaId"
        ),
        target AS (
          SELECT c.id, CASE WHEN c."imageUrl" IS NULL THEN p.twin END AS twin
@@ -432,7 +503,31 @@ export class PgCatRepository implements CatRepository {
        )
        SELECT (SELECT count(*)::int FROM target WHERE twin IS NOT NULL) AS linked, (SELECT count(*)::int FROM moved) AS changed`,
     );
-    return rows[0]!;
+    // Decision log Impl-2 #64: the English name, after the twins it reads. The twin's name is the same card's; without a
+    // twin, the English name Cardmarket files the card's product under; without one, the one name every English card of
+    // the Pokémon, name class and regional form shares; two names, none.
+    const { rows: named } = await tx.query<{ named: number }>(
+      `WITH card AS (
+         SELECT id, language, pokemon, name, "imageTwinEntryId", ${TWIN_CLASS} AS cls, COALESCE(${REGION}, '') AS region
+         FROM "CatalogEntry" WHERE kind = 'card' AND language IN ('ja', 'en') AND pokemon IS NOT NULL
+       ),
+       shared AS (
+         SELECT pokemon, cls, region, min(name) AS name FROM card WHERE language = 'en'
+         GROUP BY pokemon, cls, region HAVING count(DISTINCT name) = 1
+       ),
+       target AS (
+         SELECT c.id, COALESCE(t.name, c."cardmarketName", s.name) AS english
+         FROM "CatalogEntry" c LEFT JOIN "CatalogEntry" t ON t.id = c."imageTwinEntryId"
+         LEFT JOIN card j ON j.id = c.id LEFT JOIN shared s ON (s.pokemon, s.cls, s.region) = (j.pokemon, j.cls, j.region)
+         WHERE c.language = 'ja'
+       ),
+       moved AS (
+         UPDATE "CatalogEntry" c SET "englishName" = t.english FROM target t
+         WHERE c.id = t.id AND c."englishName" IS DISTINCT FROM t.english RETURNING c.id
+       )
+       SELECT (SELECT count(*)::int FROM target WHERE english IS NOT NULL) AS named`,
+    );
+    return { ...rows[0]!, named: named[0]!.named };
   }
 
   async readRateCovering(tx: Tx, date: IsoDate): Promise<FxRateRow | null> {

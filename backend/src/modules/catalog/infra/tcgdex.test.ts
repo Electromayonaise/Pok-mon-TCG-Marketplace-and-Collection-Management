@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { validateRow } from '../domain/cat.js';
 import { speciesName } from './pokedex.js';
-import { cardmarketPriceOf, eraOf, jaSetCodeOf, observedInstant, setCodeOf, TcgdexFeed, tcgplayerPriceOf } from './tcgdex.js';
+import { cardmarketIdOf, cardmarketPriceOf, englishProductName, eraOf, jaSetCodeOf, observedInstant, setCodeOf, TcgdexFeed, tcgplayerPriceOf } from './tcgdex.js';
 
 interface FakeCard { id: string; localId: string; name: string; image?: string; category?: string; rarity?: string; types?: string[]; dexId?: number[]; illustrator?: string; pricing?: unknown }
 interface FakeSet { id: string; name: string; serie: string; releaseDate?: string; cards: FakeCard[] }
@@ -111,6 +111,25 @@ describe('TCGdex codes', () => {
     expect(cardmarketPriceOf(null)).toBeNull();
   });
 
+  it("reads the card's Cardmarket product from its third-party ids, else from its Cardmarket price, and nothing invalid (decision log Impl-2 #64)", () => {
+    expect(cardmarketIdOf({ id: 'x', thirdParty: { cardmarket: 850584 }, pricing: { cardmarket: { idProduct: 1 } } } as never)).toBe(850584);
+    expect(cardmarketIdOf({ id: 'x', pricing: { cardmarket: { idProduct: 857665 } } } as never)).toBe(857665);
+    expect(cardmarketIdOf({ id: 'x', thirdParty: { cardmarket: null } } as never)).toBeNull();
+    expect(cardmarketIdOf({ id: 'x', thirdParty: { cardmarket: -3 } } as never)).toBeNull();
+    expect(cardmarketIdOf({ id: 'x', thirdParty: { cardmarket: '850584' } } as never)).toBeNull();
+    expect(cardmarketIdOf(null)).toBeNull();
+  });
+
+  it("cleans Cardmarket's product names for display: attack and promo tags off, Energy symbols and Nidoran's sex spelled, short tags kept", () => {
+    expect(englishProductName('Wigglytuff [Round | Seismic Toss]')).toBe('Wigglytuff');
+    expect(englishProductName("Fukuoka's Pikachu [SV-P]")).toBe("Fukuoka's Pikachu");
+    expect(englishProductName('Nitro [R] Energy')).toBe('Nitro Fire Energy');
+    expect(englishProductName('Nidoran [M] [Peck | Horn Attack]')).toBe('Nidoran ♂');
+    expect(englishProductName('Nidoran [F]')).toBe('Nidoran ♀');
+    expect(englishProductName('Unown [A]')).toBe('Unown [A]');
+    expect(englishProductName("  Grimsley's   Move ")).toBe("Grimsley's Move");
+  });
+
   it("keeps the platform's own instant, caps one in the future at now, and reads a bare date as noon in Bogotá", () => {
     const now = Date.parse('2026-12-05T00:00:00Z');
     expect(observedInstant('2026-12-04T15:42:06.736Z', now)).toBe('2026-12-04T15:42:06.736Z');
@@ -150,7 +169,7 @@ describe('TcgdexFeed', () => {
       externalKey: 'tcgdex-en-sv03.5-199', language: 'en', setCode: 'SV3.5', number: '199', name: 'Charizard ex', kind: 'card', eraCode: 'SV',
       pokemon: 'Charizard', colour: 'red', style: 'special illustration rare', rarity: 'Special illustration rare', artist: 'miki kudo',
       imageUrl: 'https://assets.tcgdex.net/en/sv/sv03.5/199/high.webp', usdCents: 29278, observedAt: '2026-12-03T15:42:25.147Z', priceSource: 'tcgplayer',
-      eurCents: 26840, eurObservedAt: '2026-12-04T01:02:03.000Z', eurPriceSource: 'cardmarket',
+      eurCents: 26840, eurObservedAt: '2026-12-04T01:02:03.000Z', eurPriceSource: 'cardmarket', cardmarketProductId: 735000,
     });
     // Spanish: its own name and image, the English record's rarity, filters and Cardmarket price (every language), no TCGplayer.
     expect(byKey.get('tcgdex-es-sv03.5-199')).toMatchObject({
@@ -161,6 +180,7 @@ describe('TcgdexFeed', () => {
     expect(byKey.get('tcgdex-es-me01-170')).toMatchObject({ name: 'Investigación de Profesores', pokemon: null, colour: null, style: 'regular', imageUrl: null });
     expect(byKey.get('tcgdex-ja-SV2a-201')).toMatchObject({
       language: 'ja', setCode: 'JA-SV2A', number: '201', name: 'リザードンex', pokemon: 'Charizard', usdCents: null, eurCents: 31282, eurObservedAt: null, eurPriceSource: 'cardmarket',
+      cardmarketProductId: null,
     });
     expect(byKey.get('tcgdex-en-me01-170')).toMatchObject({ usdCents: null, eurCents: null, eurPriceSource: null });
 
@@ -248,6 +268,28 @@ describe('TcgdexFeed', () => {
     await feed.openRun();
     const row = (await feed.readRows(0, 10)).rows.find((r) => r.row.externalKey === 'tcgdex-es-sv03.5-210')!.row;
     expect(row).toMatchObject({ name: 'Solo en español', number: '210', rarity: null, pokemon: null, style: null, imageUrl: null });
+  });
+
+  it("reads Cardmarket's public product catalog: each product's metacard and cleaned name, invalid ones skipped (decision log Impl-2 #64)", async () => {
+    const asked: string[] = [];
+    const products = [
+      { idProduct: 850584, name: "Grimsley's Move", idMetacard: 454817 },
+      { idProduct: 857665, name: "Grimsley's Move", idMetacard: 454817 },
+      { idProduct: 900001, name: 'Nitro [R] Energy', idMetacard: null },
+      { idProduct: 0, name: 'Broken', idMetacard: 1 },
+      { idProduct: 900002, name: '', idMetacard: 2 },
+    ];
+    const feed = feedOver({ fetch: (async (input: string | URL) => { asked.push(String(input)); return Response.json({ version: 1, products }); }) as typeof fetch, calls: [] });
+    expect(await feed.productCatalog()).toEqual([
+      { productId: 850584, metacardId: 454817, name: "Grimsley's Move" },
+      { productId: 857665, metacardId: 454817, name: "Grimsley's Move" },
+      { productId: 900001, metacardId: null, name: 'Nitro Fire Energy' },
+    ]);
+    expect(asked).toEqual(['https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_6.json']);
+    const down = feedOver({ fetch: (async () => new Response('no', { status: 503 })) as typeof fetch, calls: [] });
+    await expect(down.productCatalog()).rejects.toMatchObject({ code: 'FeedUnavailable' });
+    const unreachable = feedOver({ fetch: (async () => { throw new TypeError('fetch failed'); }) as typeof fetch, calls: [] });
+    await expect(unreachable.productCatalog()).rejects.toMatchObject({ code: 'FeedUnavailable' });
   });
 
   it('retries a 5xx after each pause; refuses an unknown series or set; records why a call failed', async () => {

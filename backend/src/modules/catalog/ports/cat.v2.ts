@@ -18,7 +18,7 @@ export interface CatV2Deps {
 }
 // </gen-solu2-api>
 
-import type { FeedSourceSet } from '../../../shared-kernel/external.js';
+import type { CatalogProduct, FeedSourceSet } from '../../../shared-kernel/external.js';
 import type { Tx } from '../../../shared-kernel/ports.js';
 import type { CuidId, IsoDate, IsoInstant } from '../../../shared-kernel/types.js';
 import type { Breaker } from '../domain/breaker.js';
@@ -164,13 +164,20 @@ export interface CatRepository {
   latestBySource(tx: Tx, ids: CuidId[], asOf: IsoInstant): Promise<Map<CuidId, ObservedPriceDTO[]>>;
   /** CAT-3.history (decision log Impl-2 #57): one entry's observations of every source in `[from, to]`, plus each source's last one before `from`, oldest first. */
   cardPriceHistory(tx: Tx, id: CuidId, from: IsoInstant, to: IsoInstant): Promise<ObservedPriceDTO[]>;
+  /** Decision log Impl-2 #64: each entry's Cardmarket product, by `externalKey`; a link, written without a revision. */
+  linkProducts(tx: Tx, links: { externalKey: string; productId: number }[]): Promise<void>;
+  /** Decision log Impl-2 #64: the metacard and English name of each linked product; the number of entries the catalog covers. */
+  applyProductCatalog(tx: Tx, products: CatalogProduct[]): Promise<number>;
   /**
-   * CAT-1.twins (decision log Impl-2 #56): links each Japanese card without its own image to its English twin, the one
-   * English card with an image that has its Pokémon, artist, name class and (when it narrows) rarity, searched first in
-   * the English set that shares the most such cards with the Japanese set, then in every English set; unlinks one whose
-   * match stopped being unique. Returns how many are linked after the call and how many links changed.
+   * CAT-1.twins (decision log Impl-2 #56 and #64): links each Japanese card without its own image to its English twin,
+   * the one English card of the same Cardmarket metacard by the same artist (without metacards, the same Pokémon, artist
+   * and name class), narrowed by rarity, searched first in the English set that shares the most such cards with the
+   * Japanese set, then in every English set, where a regular-art reprint takes its first English printing; unlinks one
+   * whose match stopped being unique. Then names each Japanese card in English: its twin's name, else the name Cardmarket
+   * files its product under, else the one name the English cards of its Pokémon, name class and regional form share.
+   * Returns how many are linked after the call, how many links changed, and how many Japanese cards have an English name.
    */
-  assignImageTwins(tx: Tx): Promise<{ linked: number; changed: number }>;
+  assignImageTwins(tx: Tx): Promise<{ linked: number; changed: number; named: number }>;
   /** AD-CAT-3 rule 5: the row whose `[validFrom, validTo]` covers `date`. */
   readRateCovering(tx: Tx, date: IsoDate): Promise<FxRateRow | null>;
   /** AD-CAT-3 rule 5: the latest row that ended before `date` (the carried-forward rate). */

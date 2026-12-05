@@ -1491,3 +1491,100 @@
   - `src/features/dev/DevPages.tsx`;
   - `src/ui/patterns/PriceHistoryChart.tsx` (new), `src/ui/ascii/AsciiArt.tsx` and the patterns and page CSS.
 - **Decided by:** Mateo Rubio, on behalf of both.
+
+### 64. Japanese cards carry their English name, and twins are found by Cardmarket's metacard (fix and feature)
+
+- **Phase:** implementation, after #63. Martín asked for two things:
+  - Japanese cards should show the English name next to the Japanese one.
+  - Twin matching should be fixed. The notice "ninguna carta en inglés comparte su ilustración" was wrong: every Japanese card in our sets has an English counterpart, so the matcher was not finding the match.
+- **Persona/Skill:** main agent.
+- **What was wrong:**
+  - **930 Japanese cards had neither an image nor a twin.** The #56 matcher compared Pokémon, artist and name class:
+    - **Trainers and Energies never matched.** They have no Pokémon. For example, JA M2-076 ギーマの一手 never found me02-090 Grimsley's Move.
+    - **TCGdex writes the same artist with different capitalisation** in Japanese and English ("takuyoa" against "Takuyoa").
+    - **A reprint by the same artist in two English sets was ambiguous.** Applin, Yoriyuki Ikegami, is both sv07-012 and sv08.5-009.
+    - **#61 counted a promo as regular art,** so a Japanese Illustration Rare reprinted as an English promo was refused. JA M2-083 Charcadet, by Teeziro, is MEP-022.
+    - **#61 counted a Japanese rarity of "None" as regular art.** The 30th collection (JA-MC 743–753) reprints Illustration Rares under it, so those cards were refused.
+- **AI output (summary):**
+  - **Cardmarket link.**
+    - Each feed row keeps its Cardmarket product (TCGdex `thirdParty.cardmarket` or `pricing.cardmarket.idProduct`).
+    - After a completed run, the job reads Cardmarket's public singles catalog (`products_singles_6.json`, free and keyless). From it each entry stores the product's metacard and English name.
+    - A metacard is shared by every printing of one card in every language.
+    - Migrations: 007 (`englishName`) and 008 (`cardmarketProductId`, `cardmarketMetacardId`, `cardmarketName`, with a partial index).
+  - **Twins** (`assignImageTwins` in `catalog/infra/pg.ts`):
+    - **Both sides have a metacard:** the metacard must be equal and the artist equal, ignoring case and surrounding spaces, or unknown on both sides.
+    - **Without a metacard:** the #56 rule still applies.
+    - **An English twin no longer needs an image of its own.** The card then names the English card whose image it is waiting for.
+    - **A promo's art style is unknown,** so it neither refuses nor confirms a match.
+    - **A Japanese "None" may match another art style,** with the same metacard and artist, but only when no regular-art candidate exists.
+    - **Across sets, with no unique match,** a regular-art reprint takes its first English printing by release date.
+  - **English name of a Japanese card:**
+    - the twin's name;
+    - else the name Cardmarket gives its product, cleaned for display: attack suffixes, set codes, `[R]` → Fire, `[M]`/`[F]` → ♂/♀;
+    - else the one name shared by all English cards of the same Pokémon, name class and regional form.
+  - **API:** `nameEn` in the entry DTO and the OpenAPI contract.
+  - **Frontend (tezg-frontend):**
+    - the tile and the card page show the English name under the Japanese one, with `lang="en"`;
+    - the image alt text adds "(English)";
+    - a card without a twin now reads "no encontramos una versión en inglés con la misma ilustración", not "ninguna carta en inglés comparte su ilustración".
+- **Agent default:**
+  - **Catalog unreachable:** the run completes, the stored metacards still twin, and the audit records `productCatalogError`.
+  - **No loose artist match.** A metacard match with a different artist is still refused. It would recover a few cards where TCGdex spells the artist differently (JA M3-053 "Satoshi Ito" against me03-054 "Satoshi Ohta"). But it would also accept JA M6-098/099, whose product ids TCGdex has swapped: Pokémon Catcher would show the Custom Vest image.
+  - **No unique match inside the mapped set:** still no twin. The first-printing rule applies only across sets.
+- **Evidence:**
+  - **Dev database, after the refresh and the final pass:**
+
+    | | Before | After |
+    |---|---|---|
+    | Japanese cards linked | 2,020 | 2,816 |
+    | Japanese cards named in English | 4,323 | 5,706, of 5,865 |
+    | Japanese cards with neither image nor twin | 930 | 134 |
+
+    - **Japanese cards with neither image nor twin, by set:**
+      - JA-SV-P 192 → 65
+      - JA-MC 171 → 1
+      - JA-M6 111 → 6
+      - JA-M-P 105 → 48
+      - JA-M2A 74 → 4
+      - JA-M6A 39 → 0
+      - JA-M2 26 → 1
+    - **What remains:**
+      - promos with no metacard, or no English printing in our catalog: 60 in SV-P, 44 in M-P;
+      - different artists, which are TCGdex spelling or data errors;
+      - the swapped M6-098/099;
+      - ambiguous full arts (M2a-228 Mega Lucario ex, M2a-232 Mega Dragonite ex).
+    - **Concrete twins:**
+      - M2-076 → me02-090 Grimsley's Move;
+      - M2-074/075 → me02-086 and me02-093, by metacard although same artist and rarity;
+      - M2-116 → me02-130 (takuyoa/Takuyoa);
+      - M2-083 → MEP-022;
+      - MC-062 → sv07-012 Applin;
+      - MC-745 → me02.5-225 Scorbunny IR;
+      - M2a-149 → me02.5-189 Glass Trumpet, the Common rather than the Ultra Rare;
+      - SV-P-012 → sv01-180 Nemona.
+  - **Tests:**
+    - `cat.v2-twins.test.ts`:
+      - metacard twins: trainers, artist case, an English twin without an image, two metacards never twin;
+      - the catalog unreachable;
+      - product links without a revision;
+      - first printing, IR to promo, "None" to IR, a deck trainer kept at regular art;
+      - the ambiguous cases that stay unlinked.
+    - `tcgdex.test.ts`: `cardmarketIdOf`, `englishProductName` and `productCatalog`.
+    - The catalog suite: 12 files, 153 tests. `npm run test:ci`.
+  - **Frontend:** `npm run gate` passes.
+  - **Screenshots on localhost:5173:**
+    - JA M2-076 with "Grimsley's Move" under its name and the English image;
+    - JA M2-083 with "Charcadet", the notice and the link to MEP-022.
+  - **One step on the dev database only.** Today's earlier refresh run was moved back a day so the job would run again.
+- **Artifact changed:**
+  - Backend:
+    - migrations 007 and 008, `prisma/schema.prisma` (from `db:pull`), `openapi.yaml`;
+    - `shared-kernel/external.ts`;
+    - `catalog/infra/tcgdex.ts`, `catalog/infra/pg.ts`, `catalog/ports/cat.v2.ts`, `catalog/application/cat.v2.ts`, `catalog/dto/cat.v2.dto.ts`;
+    - their tests.
+  - tezg-frontend:
+    - `contract/openapi.yaml`, `src/api/schema.gen.ts`;
+    - `src/api/catalog.ts` and its test;
+    - `CatalogPage.tsx`, `CardDetailPage.tsx`;
+    - `src/ui/patterns/page.module.css`.
+- **Decided by:** Martín, on behalf of both.

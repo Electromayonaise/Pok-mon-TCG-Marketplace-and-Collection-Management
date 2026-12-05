@@ -54,7 +54,7 @@ import { renderMessage } from '../../../shared-kernel/messages.js';
 import type { MessageCode } from '../../../shared-kernel/messages.generated.js';
 import { raiserFor } from '../../../shared-kernel/raise.js';
 import { rejectRequest } from '../../../shared-kernel/request.js';
-import type { EurRateSource, FeedSourceRow, FeedSourceSet } from '../../../shared-kernel/external.js';
+import type { CatalogProduct, EurRateSource, FeedSourceRow, FeedSourceSet } from '../../../shared-kernel/external.js';
 import type { CuidId, IsoDate, IsoInstant } from '../../../shared-kernel/types.js';
 import { DomainError } from '../../../shared-kernel/errors.js';
 import { admit, CLOSED_BREAKER, record, TRM_BREAKER_POLICY, type Breaker } from '../domain/breaker.js';
@@ -277,16 +277,30 @@ export class CatServiceV2 implements CatV2UseCases {
   /**
    * CAT-1.twins (decision log Impl-2 #56): after a completed run, each Japanese card the source has no image for is
    * linked to its English twin while the match is unique; the card's own image wins at read the day it arrives. A
-   * derived link, not a feed attribute, so no revision; one audit with the counts.
+   * derived link, not a feed attribute, so no revision; one audit with the counts. Decision log Impl-2 #64: first the
+   * source's Cardmarket catalog gives each linked product its metacard and English name, so the twin is the English
+   * printing of the same Cardmarket card, by the same artist; the same pass names each Japanese card in English. When the
+   * catalog cannot be read the stored metacards stand and the audit says so: the run stays completed.
    */
   private async assignImageTwins(runId: CuidId, actor: RunActor): Promise<void> {
-    const { repo, transactions, clock, audit } = this.deps;
+    const { repo, transactions, clock, audit, feed } = this.deps;
+    let catalog: CatalogProduct[] | null = null;
+    let catalogError: string | null = null;
+    if (feed.productCatalog) {
+      try {
+        catalog = await feed.productCatalog();
+      } catch (error) {
+        catalogError = (error as { code?: string }).code ?? 'FeedUnavailable';
+      }
+    }
     await transactions.run(async (tx) => {
       const now = clock.now().toISOString();
+      const products = catalog === null ? null : await repo.applyProductCatalog(tx, catalog);
       const result = await repo.assignImageTwins(tx);
       await audit.record(tx, {
         ...actor, module: 'catalog', action: 'catalog.imageTwins.assigned',
-        aggregateType: 'FeedIngestionRun', aggregateId: runId, decisionCode: null, data: result, at: now,
+        aggregateType: 'FeedIngestionRun', aggregateId: runId, decisionCode: null,
+        data: { ...result, products, ...(catalogError ? { productCatalogError: catalogError } : {}) }, at: now,
       });
     });
   }
@@ -351,6 +365,7 @@ export class CatServiceV2 implements CatV2UseCases {
       return eurRates.get(date)!;
     };
     const knownSetCodes = new Set(sets.keys());
+    const products: { externalKey: string; productId: number }[] = [];
     for (const { rowNumber, row: raw } of rows) {
       // Loads the TRM of the row's date first, so the pure validateRow reads it synchronously.
       const observedAt = observedAtOf(raw, now);
@@ -368,6 +383,10 @@ export class CatServiceV2 implements CatV2UseCases {
       const result = await this.upsert(tx, verdict.row, runId, rowNumber, now, sets, raw);
       if (result.outcome === 'quarantinedKindChanged') counts.quarantined++;
       else counts[result.outcome]++;
+      const productId = raw.cardmarketProductId;
+      if (result.outcome !== 'quarantinedKindChanged' && typeof productId === 'number' && Number.isSafeInteger(productId) && productId > 0) {
+        products.push({ externalKey: verdict.row.externalKey, productId });
+      }
       if (verdict.price !== null && result.outcome !== 'quarantinedKindChanged') {
         if (!(await this.storePrice(tx, result.catalogEntryId, verdict.price, verdict.price.source ?? source, runId, now, rateAt))) counts.deferredNoFx++;
       }
@@ -375,6 +394,8 @@ export class CatServiceV2 implements CatV2UseCases {
         if (!(await this.storeEurPrice(tx, result.catalogEntryId, verdict.eurPrice, runId, now, rateAt, eurRateAt))) counts.deferredNoFx++;
       }
     }
+    // Decision log Impl-2 #64: the Cardmarket product is a link to another catalog, like the twin: no revision.
+    await repo.linkProducts(tx, products);
     return counts;
   }
 

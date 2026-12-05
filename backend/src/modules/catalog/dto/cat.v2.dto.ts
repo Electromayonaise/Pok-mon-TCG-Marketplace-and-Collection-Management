@@ -112,6 +112,12 @@ export interface CatalogEntryDTO {
   imageSource?: 'own' | 'english' | 'twin' | null;
   /** The English entry whose image a `twin` shows; null otherwise. Always present on reads. */
   imageTwinEntryId?: CuidId | null;
+  /**
+   * Decision log Impl-2 #64: a Japanese card's English name, shown beside `name`: its image twin's, else the one name the
+   * English cards of its Pokémon, name class and regional form share. Null for other languages, Trainers, Energy and an
+   * ambiguous match. Always present on reads.
+   */
+  nameEn?: string | null;
 }
 export interface BrowseCatalogRequest {
   filters: CatalogFilters;

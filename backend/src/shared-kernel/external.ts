@@ -42,10 +42,25 @@ export interface FeedSourceSet {
   cardCount: number | null;
 }
 
+/**
+ * One Cardmarket product (decision log Impl-2 #64): the card it files the product under (`metacardId`, shared by every
+ * printing of one card in every language) and the product's English name, already cleaned for display.
+ */
+export interface CatalogProduct {
+  productId: number;
+  metacardId: number | null;
+  name: string;
+}
+
 /** The catalog feed (OQ-9: a fixture in V1). Fault switches of ADD-§8.3 live in the simulated adapter. */
 export interface CatalogFeedSource {
   openRun(): Promise<{ sourceName: string; totalRows: number; sets?: FeedSourceSet[] }>;
   readRows(cursor: number, limit: number): Promise<{ rows: { rowNumber: number; row: FeedSourceRow }[]; done: boolean }>;
+  /**
+   * Decision log Impl-2 #64: the products that rows name in `cardmarketProductId`, read after a completed run. Optional:
+   * a source without it leaves the stored metacards as they are, and a failure throws like any outbound read.
+   */
+  productCatalog?(): Promise<CatalogProduct[]>;
 }
 
 /** datos.gov.co dataset 32sa-8pi3 (ADD-§6). `valor` stays a decimal string (AD-CAT-3 rule 3). */
