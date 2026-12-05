@@ -25,20 +25,47 @@ const Env = z.object({
   // The runtime pool's `max` (decision log Impl-2 #38): a whole number from 2 to 50, 2 when unset.
   TEZG_PG_POOL_MAX: z.string().regex(/^[0-9]+$/, 'must be a whole number').transform(Number)
     .pipe(z.number().int().min(PG_POOL_MAX.min).max(PG_POOL_MAX.max)).optional(),
-  // The real catalog feed and TRM sources (decision log Impl-2 #51). Unset: the ports stay unwired, or the dev adapters
-  // answer when TEZG_DEV_ADAPTERS=1. A set source wins over the dev adapter.
-  TEZG_CATALOG_SOURCE: blankIsUnset(z.enum(['pokemontcg'])),
-  // pokemontcg.io set ids, comma-separated ("sv3pt5,sv8"); required with TEZG_CATALOG_SOURCE=pokemontcg.
-  TEZG_CATALOG_SETS: blankIsUnset(z.string().regex(/^\s*[a-z0-9]+(?:\s*,\s*[a-z0-9]+)*\s*$/, 'must be pokemontcg.io set ids, comma-separated')),
+  // The real catalog feed and TRM sources (decision log Impl-2 #51; Scrydex #52). Unset: the ports stay unwired, or the
+  // dev adapters answer when TEZG_DEV_ADAPTERS=1. A set source wins over the dev adapter.
+  TEZG_CATALOG_SOURCE: blankIsUnset(z.enum(['pokemontcg', 'scrydex'])),
+  // Set ids, comma-separated ("sv3pt5,sv8"); required with any TEZG_CATALOG_SOURCE. Scrydex uses pokemontcg.io's ids.
+  TEZG_CATALOG_SETS: blankIsUnset(z.string().regex(/^\s*[a-z0-9]+(?:\s*,\s*[a-z0-9]+)*\s*$/, 'must be set ids, comma-separated')),
   // Optional: raises pokemontcg.io's daily limit; sent as a header, never logged.
   POKEMONTCG_API_KEY: blankIsUnset(z.string()),
+  // Scrydex's key and team id; both required with TEZG_CATALOG_SOURCE=scrydex. Sent as headers, never logged.
+  SCRYDEX_API_KEY: blankIsUnset(z.string()),
+  SCRYDEX_TEAM_ID: blankIsUnset(z.string()),
   TEZG_FX_SOURCE: blankIsUnset(z.enum(['datos-gov'])),
   // Optional Socrata app token for datos.gov.co (higher rate limits).
   DATOS_GOV_APP_TOKEN: blankIsUnset(z.string()),
+  // The production adapters (decision log Impl-2 #52). Each group is all-or-nothing; unset leaves the port to the dev
+  // adapter (TEZG_DEV_ADAPTERS=1) or unwired.
+  // Object storage on any S3-compatible store (Cloudflare R2): the account endpoint and one bucket.
+  TEZG_STORAGE: blankIsUnset(z.enum(['s3'])),
+  S3_ENDPOINT: blankIsUnset(z.url({ protocol: /^https?$/ })),
+  S3_BUCKET: blankIsUnset(z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'must be a bucket name')),
+  S3_REGION: blankIsUnset(z.string()),
+  S3_ACCESS_KEY_ID: blankIsUnset(z.string()),
+  S3_SECRET_ACCESS_KEY: blankIsUnset(z.string()),
+  // The malware scanner: a clamd daemon reachable over TCP.
+  CLAMAV_HOST: blankIsUnset(z.string()),
+  CLAMAV_PORT: blankIsUnset(z.string().regex(/^[0-9]+$/, 'must be a port number').transform(Number).pipe(z.number().int().min(1).max(65535))),
+  // Verification email through Resend: the API key and a sender on a verified domain ("TEZG <no-responder@tezg.co>").
+  RESEND_API_KEY: blankIsUnset(z.string()),
+  EMAIL_FROM: blankIsUnset(z.string().min(3)),
 }).superRefine((e, ctx) => {
-  if (e.TEZG_CATALOG_SOURCE === 'pokemontcg' && !e.TEZG_CATALOG_SETS) {
-    ctx.addIssue({ code: 'custom', path: ['TEZG_CATALOG_SETS'], message: 'is required with TEZG_CATALOG_SOURCE=pokemontcg' });
+  const need = (name: keyof typeof e, when: string) => {
+    if (!e[name]) ctx.addIssue({ code: 'custom', path: [name], message: `is required with ${when}` });
+  };
+  if (e.TEZG_CATALOG_SOURCE) need('TEZG_CATALOG_SETS', `TEZG_CATALOG_SOURCE=${e.TEZG_CATALOG_SOURCE}`);
+  if (e.TEZG_CATALOG_SOURCE === 'scrydex') {
+    need('SCRYDEX_API_KEY', 'TEZG_CATALOG_SOURCE=scrydex');
+    need('SCRYDEX_TEAM_ID', 'TEZG_CATALOG_SOURCE=scrydex');
   }
+  if (e.TEZG_STORAGE === 's3') {
+    for (const name of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const) need(name, 'TEZG_STORAGE=s3');
+  }
+  if (e.RESEND_API_KEY) need('EMAIL_FROM', 'RESEND_API_KEY');
 });
 
 export type AppConfig = Readonly<{
@@ -48,9 +75,18 @@ export type AppConfig = Readonly<{
   jobsSecret: string;
   pgPoolMax: number;
   /** The real catalog feed (Impl-2 #51); null leaves the port to the dev adapter or unwired. */
-  catalogSource: { kind: 'pokemontcg'; setIds: string[]; apiKey: string | null } | null;
+  catalogSource:
+    | { kind: 'pokemontcg'; setIds: string[]; apiKey: string | null }
+    | { kind: 'scrydex'; setIds: string[]; apiKey: string; teamId: string }
+    | null;
   /** The real TRM source (Impl-2 #51); null leaves the port to the dev adapter or unwired. */
   fxSource: { kind: 'datos-gov'; appToken: string | null } | null;
+  /** Object storage (Impl-2 #52); null leaves the port to the dev adapter or unwired. */
+  storage: { kind: 's3'; endpoint: string; bucket: string; region: string; accessKeyId: string; secretAccessKey: string } | null;
+  /** The clamd scanner (Impl-2 #52); null leaves the port to the dev adapter or unwired. */
+  scanner: { kind: 'clamav'; host: string; port: number } | null;
+  /** Verification email (Impl-2 #52); null leaves it to the dev console sender or unwired. */
+  email: { kind: 'resend'; apiKey: string; from: string } | null;
 }>;
 
 /** Parses `env` (default: `process.env`); throws one error listing every invalid variable. */
@@ -67,9 +103,20 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     ipHmacKey: e.IP_HMAC_KEY,
     jobsSecret: e.JOBS_SECRET,
     pgPoolMax: e.TEZG_PG_POOL_MAX ?? PG_POOL_MAX.default,
-    catalogSource: e.TEZG_CATALOG_SOURCE === 'pokemontcg'
-      ? { kind: 'pokemontcg', setIds: [...new Set(e.TEZG_CATALOG_SETS!.split(',').map((id) => id.trim()))], apiKey: e.POKEMONTCG_API_KEY ?? null }
-      : null,
+    catalogSource: catalogSourceOf(e),
     fxSource: e.TEZG_FX_SOURCE === 'datos-gov' ? { kind: 'datos-gov', appToken: e.DATOS_GOV_APP_TOKEN ?? null } : null,
+    storage: e.TEZG_STORAGE === 's3'
+      ? { kind: 's3', endpoint: e.S3_ENDPOINT!, bucket: e.S3_BUCKET!, region: e.S3_REGION ?? 'auto', accessKeyId: e.S3_ACCESS_KEY_ID!, secretAccessKey: e.S3_SECRET_ACCESS_KEY! }
+      : null,
+    scanner: e.CLAMAV_HOST ? { kind: 'clamav', host: e.CLAMAV_HOST, port: e.CLAMAV_PORT ?? 3310 } : null,
+    email: e.RESEND_API_KEY ? { kind: 'resend', apiKey: e.RESEND_API_KEY, from: e.EMAIL_FROM! } : null,
   };
+}
+
+function catalogSourceOf(e: z.infer<typeof Env>): AppConfig['catalogSource'] {
+  if (!e.TEZG_CATALOG_SOURCE) return null;
+  const setIds = [...new Set(e.TEZG_CATALOG_SETS!.split(',').map((id) => id.trim()))];
+  return e.TEZG_CATALOG_SOURCE === 'scrydex'
+    ? { kind: 'scrydex', setIds, apiKey: e.SCRYDEX_API_KEY!, teamId: e.SCRYDEX_TEAM_ID! }
+    : { kind: 'pokemontcg', setIds, apiKey: e.POKEMONTCG_API_KEY ?? null };
 }

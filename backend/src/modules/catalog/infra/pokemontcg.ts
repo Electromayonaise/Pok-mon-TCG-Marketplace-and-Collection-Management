@@ -77,17 +77,27 @@ export function numberOf(number: string): string {
 }
 
 /** "2023/09/22" → "2023-09-22"; null when it is no such date. */
-function isoDate(value: string | undefined): string | null {
+export function isoDate(value: string | undefined): string | null {
   const m = value ? /^(\d{4})[/-](\d{2})[/-](\d{2})/.exec(value) : null;
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
-function styleOf(rarity: string | undefined): string | null {
+export function styleOf(rarity: string | undefined): string | null {
   if (!rarity) return null;
   const r = rarity.toLowerCase();
   if (REGULAR.has(r)) return 'regular';
   if (HOLO.has(r)) return 'holo';
   return r;
+}
+
+/** The catalog filters a card's printed fields give: its Pokémon (name without the mechanic), colour and style. */
+export function attributesOf(card: { name: string; supertype?: string; types?: string[]; rarity?: string }): { pokemon: string | null; colour: string | null; style: string | null } {
+  const isPokemon = card.supertype === 'Pokémon';
+  return {
+    pokemon: isPokemon ? card.name.replace(MECHANIC, '') : null,
+    colour: isPokemon && card.types?.[0] ? COLOURS[card.types[0]] ?? null : null,
+    style: styleOf(card.rarity),
+  };
 }
 
 /** One card as a feed row; its price, when TCGplayer has one, in USD cents. */
@@ -97,7 +107,6 @@ export function rowOf(card: ApiCard, setId: string): FeedSourceRow {
     ?? VARIANTS.map((v) => prices[v]).find((p) => typeof p?.mid === 'number');
   const usd = variant ? (variant.market ?? variant.mid)! : null;
   const observed = isoDate(card.tcgplayer?.updatedAt);
-  const isPokemon = card.supertype === 'Pokémon';
   return {
     externalKey: `ptcg-${card.id}`,
     setCode: setCodeOf(setId),
@@ -105,9 +114,7 @@ export function rowOf(card: ApiCard, setId: string): FeedSourceRow {
     name: card.name,
     kind: 'card',
     eraCode: eraOf(setId),
-    pokemon: isPokemon ? card.name.replace(MECHANIC, '') : null,
-    colour: isPokemon && card.types?.[0] ? COLOURS[card.types[0]] ?? null : null,
-    style: styleOf(card.rarity),
+    ...attributesOf(card),
     artist: card.artist ?? null,
     imageUrl: card.images?.large ?? card.images?.small ?? null,
     usdCents: usd === null || usd < 0 ? null : Math.round(usd * 100),

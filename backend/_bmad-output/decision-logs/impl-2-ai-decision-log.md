@@ -1053,3 +1053,32 @@
 - **Evidence:** `pokemontcg.test.ts` (10 tests), `datos-gov-trm.test.ts` (4 tests), three new tests in `cat.v2-feed.test.ts`, and new cases in `config.test.ts`.
 - **Artifact changed:** `shared-kernel/external.ts`, `shared-kernel/config.ts`, `shared-kernel/config.test.ts`, `catalog/ports/cat.v2.ts`, `catalog/infra/pg.ts`, `catalog/application/cat.v2.ts`, `catalog/application/cat.v2-feed.test.ts`, `catalog/infra/pokemontcg.ts` and its test (new), `catalog/infra/datos-gov-trm.ts` and its test (new), `app/_server/runtime.ts`, `app/_server/dev-adapters.ts`, `assets/dev/catalog-feed.json`, `contracts.md` (P3), `docker-compose.yml`, `.env.example`, `backend/.env.example`.
 - **Decided by:** Mateo, on behalf of both.
+
+### 52. Production adapters: Scrydex for prices, Cloudflare R2 for files, ClamAV for scanning, Resend for email; Next.js 16.5; deploy configuration for Render and Vercel (feature)
+
+- **Phase:** implementation, after #51. The goal is that every port the dev adapters fill has a production adapter, and that the hosting is written down as configuration.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **`ScrydexFeed`** (`catalog/infra/scrydex.ts`) is the second feed adapter behind the same port, chosen because pokemontcg.io stopped updating prices on 2026-10-15 (#51):
+    - expansions come one at a time from `GET /pokemon/v1/expansions/{id}`; cards from `/expansions/{id}/cards?include=prices`, 100 per page, sorted by number;
+    - both auth headers (`X-Api-Key`, `X-Team-ID`) on every call; the same retry, `FeedRateLimited` and `FeedUnavailable` codes as `PokemonTcgFeed`;
+    - price: the NM raw USD market price (or low) of the first variant that has one; JPY and graded prices are ignored;
+    - rows keep pokemontcg.io's keys (`ptcg-<set>-<number>`) and its set-code, era, name, colour and style mapping (now exported from `pokemontcg.ts`), so switching the source updates catalog entries instead of duplicating them.
+  - **`S3ObjectStorage`** (`server/adapters/s3-storage.ts`) speaks SigV4 by hand against any S3 endpoint (R2 in production): presigned PUT for uploads, presigned GET with `Content-Disposition: attachment` for reads, and signed GET, PUT and DELETE calls the server makes itself when it promotes a scanned file out of quarantine. Each logical bucket is a key prefix in one physical bucket. No AWS SDK is added.
+  - **`ClamAvScanner`** (`server/adapters/clamav.ts`) checks the magic bytes against the declared type, then streams the file to clamd with `zINSTREAM`. `OK` is clean, `FOUND` is rejected with cause `scanner`, anything else or no connection throws, so the promotion fails and can be retried; nothing unscanned reaches a readable bucket.
+  - **`ResendEmailSender`** (`server/adapters/resend-email.ts`) sends Better Auth's verification and reset mail through Resend's HTTP API.
+  - **Configuration:** `TEZG_CATALOG_SOURCE=scrydex` with `SCRYDEX_API_KEY` and `SCRYDEX_TEAM_ID`; `TEZG_STORAGE=s3` with `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (`S3_REGION` defaults to `auto`); `CLAMAV_HOST` (`CLAMAV_PORT` defaults to 3310); `RESEND_API_KEY` with `EMAIL_FROM`. Each group is all-or-nothing, checked at boot. `runtime.ts` composes them after the dev adapters, so a configured adapter wins.
+  - **Deploy configuration, nothing deployed:** `render.yaml` (Blueprint: backend from `backend/Dockerfile`, PostgreSQL 16, clamd as a private service), `backend/docs/DEPLOY.md` (accounts, keys, R2 CORS, order of steps, first admin, checks, about USD 67–87 a month), and in tezg-frontend a `vercel.json` (Vite build, SPA fallback, headers, `/api/*` rewrite to the backend). The root `docker-compose.yml` passes the new variables through and adds clamd under the `scanner` profile.
+  - **Next.js 16.4.1 → 16.5.0**; `next build` passes. `react` and `react-dom` stay at 19.3.0.
+  - **Old logo retired:** `assets/logo/` and the Pokémon-style fonts are deleted. The READMEs show the new wordmark from `assets/brand/` (light and dark), in line with the brand manual.
+- **Known limit, recommended follow-up:**
+  - Scrydex expansion ids are assumed to equal pokemontcg.io set ids; this is not checked live, because there is no key yet. The first load with a key should confirm it.
+  - A presigned PUT carries no size limit; the domain checks size when it promotes the object out of quarantine.
+  - `X-Content-Type-Options: nosniff` on reads needs the bucket on a custom domain with a Cloudflare Transform Rule, and the adapter would then sign against that domain. Until then, `attachment` is the control.
+  - The scanner does not re-encode images (`sanitized` is null).
+  - clamd needs about 2 GB of memory, which is the largest line of the bill.
+  - The old demo pages under `app/` still serve the E2E journeys. Recommendation: move those journeys into tezg-frontend's e2e, then delete the pages.
+- **Agent default:** one physical bucket with prefixes rather than one bucket per logical bucket, so a deploy needs one bucket, one token and one CORS rule.
+- **Evidence:** `scrydex.test.ts` (5 tests), `s3-storage.test.ts` (6 tests; the signature is checked against AWS's published SigV4 vector), `clamav.test.ts` (5 tests), `resend-email.test.ts` (3 tests), and new cases in `config.test.ts`.
+- **Artifact changed:** `catalog/infra/scrydex.ts` and its test (new), `catalog/infra/pokemontcg.ts`, `server/adapters/` (new: `s3-storage.ts`, `clamav.ts`, `resend-email.ts` and their tests), `shared-kernel/config.ts`, `shared-kernel/config.test.ts`, `app/_server/runtime.ts`, `package.json`, `package-lock.json`, `docs/DEPLOY.md` (new), `assets/brand/` (new), `assets/logo/` and `assets/fonts/` (deleted), `README.md`, `backend/README.md`, `.env.example`, `backend/.env.example`, `docker-compose.yml`, `render.yaml` (new); in tezg-frontend, `vercel.json` (new) and `README.md`.
+- **Decided by:** Martín, on behalf of both.

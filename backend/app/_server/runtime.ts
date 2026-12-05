@@ -6,13 +6,17 @@
 import { createAuth, type Auth } from '../../src/server/auth.js';
 import { DatosGovTrm } from '../../src/modules/catalog/infra/datos-gov-trm.js';
 import { PokemonTcgFeed } from '../../src/modules/catalog/infra/pokemontcg.js';
+import { ScrydexFeed } from '../../src/modules/catalog/infra/scrydex.js';
+import { ClamAvScanner } from '../../src/server/adapters/clamav.js';
+import { ResendEmailSender } from '../../src/server/adapters/resend-email.js';
+import { S3ObjectStorage } from '../../src/server/adapters/s3-storage.js';
 import { compose } from '../../src/server/composition.js';
 import { db } from '../../src/server/db.js';
 import { betterAuthSessions } from '../../src/server/sessions.js';
 import { loadConfig } from '../../src/shared-kernel/config.js';
 import { serveTrpc } from '../../src/server/trpc/init.js';
 import type { ErrorBody } from '../../src/shared-kernel/explanation.js';
-import type { CatalogFeedSource, FxRateSource } from '../../src/shared-kernel/external.js';
+import type { CatalogFeedSource, FxRateSource, MalwareScanner, ObjectStorage } from '../../src/shared-kernel/external.js';
 import type { Clock } from '../../src/shared-kernel/ports.js';
 import { createLogger } from '../../src/shared-kernel/regulated.js';
 import { consoleEmailSender, devAdaptersEnabled, fileCatalogFeed, fixtureFx, LocalObjectStorage, passThroughScanner } from './dev-adapters.js';
@@ -29,21 +33,39 @@ const log = createLogger((line) => console.error(line));
 let app: ReturnType<typeof compose> | undefined;
 let authInstance: Auth | undefined;
 
-/** Better Auth on the app database and the system clock (Story 2.6); production binds UNWIRED_EMAIL. */
+/**
+ * Better Auth on the app database and the system clock (Story 2.6). Verification email goes through Resend when
+ * configured (decision log Impl-2 #52), else the dev console sender; with neither, UNWIRED_EMAIL binds.
+ */
 function appAuth(): Auth {
-  authInstance ??= createAuth({ prisma: db().prisma, ...loadConfig().auth, clock: systemClock, ...(dev ? { email: dev.email } : {}) });
+  if (!authInstance) {
+    const config = loadConfig();
+    const email = config.email ? new ResendEmailSender({ apiKey: config.email.apiKey, from: config.email.from }) : dev?.email;
+    authInstance = createAuth({ prisma: db().prisma, ...config.auth, clock: systemClock, ...(email ? { email } : {}) });
+  }
   return authInstance;
 }
 
 /**
- * The real catalog feed and TRM source (decision log Impl-2 #51), when configured: pokemontcg.io and datos.gov.co.
- * Each one set wins over its dev adapter; unset, the dev adapter (TEZG_DEV_ADAPTERS=1) or nothing binds the port.
+ * The real adapters, when configured: the catalog feed (pokemontcg.io or Scrydex) and TRM source (decision log Impl-2
+ * #51), and object storage on R2, the clamd scanner (#52). Each one set wins over its dev adapter; unset, the dev
+ * adapter (TEZG_DEV_ADAPTERS=1) or nothing binds the port.
  */
-function realSources(): { feed?: CatalogFeedSource; fx?: FxRateSource } {
-  const { catalogSource, fxSource } = loadConfig();
+function realSources(): { feed?: CatalogFeedSource; fx?: FxRateSource; storage?: ObjectStorage; scanner?: MalwareScanner } {
+  const { catalogSource: c, fxSource, storage: s, scanner } = loadConfig();
+  const feed = c?.kind === 'scrydex'
+    ? new ScrydexFeed({ expansionIds: c.setIds, apiKey: c.apiKey, teamId: c.teamId })
+    : c ? new PokemonTcgFeed({ setIds: c.setIds, apiKey: c.apiKey }) : null;
   return {
-    ...(catalogSource ? { feed: new PokemonTcgFeed({ setIds: catalogSource.setIds, apiKey: catalogSource.apiKey }) } : {}),
+    ...(feed ? { feed } : {}),
     ...(fxSource ? { fx: new DatosGovTrm({ appToken: fxSource.appToken }) } : {}),
+    ...(s ? {
+      storage: new S3ObjectStorage({
+        endpoint: s.endpoint, bucket: s.bucket, region: s.region,
+        credentials: { accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey }, now: () => systemClock.now(),
+      }),
+    } : {}),
+    ...(scanner ? { scanner: new ClamAvScanner({ host: scanner.host, port: scanner.port }) } : {}),
   };
 }
 

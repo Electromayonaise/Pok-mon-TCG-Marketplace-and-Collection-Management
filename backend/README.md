@@ -1,7 +1,10 @@
 <div align="center">
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:FFCB05,50:CC0000,100:3B4CCA&height=130&section=header" width="100%" alt="banner" />
-<img src="assets/logo/tezg-wordmark.svg" height="120" alt="TEZG" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/tezg-wordmark-spectrum.svg" />
+  <img src="assets/brand/tezg-wordmark.svg" height="72" alt="TEZG" />
+</picture>
 
 <sub><b>TCG — but EZ</b> · Collection Tracker + Local Marketplace for Colombia</sub>
 
@@ -28,9 +31,7 @@
 <img src="https://capsule-render.vercel.app/api?type=rect&color=0:FFCB05,100:3B4CCA&height=3&width=1000" width="100%" alt="divider" />
 </div>
 
-<div align="center">
-<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poke-ball.png" width="24" valign="middle"/>&nbsp;<img src="assets/logo/title-what-is-tezg.svg" height="34" valign="middle" alt="What is TEZG?"/>
-</div>
+<h2 align="center"><img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poke-ball.png" width="24" valign="middle"/>&nbsp;What is TEZG?</h2>
 
 Colombian Pokémon TCG collectors, buyers, individual sellers, and small businesses today stitch together eBay, PriceCharting, and Collectr — and eat cross‑border shipping and import‑tax costs to do it. Everything else that exists locally is informal WhatsApp/Telegram groups with no structure.
 
@@ -381,9 +382,7 @@ TEZG is a modular monolith in hexagonal style (Plan-2 ARCHITECTURE, Solu-2 detai
 | `_bmad-output/` | Every BMAD artifact (`_bmad-output/README.md`): specs, planning (PRDs, UX, architecture, the Solu-2 detailed design with `contracts.md`, `openapi.yaml`, events and DDL), the ATDD and fitness suites (`test-artifacts/`), the story files, sprint status and walkthrough (`implementation-artifacts/`), and the decision logs |
 | `scripts/`, `tools/lint/` | Gates, generators, the migration runner, the lint toolchain |
 
-<div align="center">
-<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poke-ball.png" width="24" valign="middle"/>&nbsp;<img src="assets/logo/title-tech-stack.svg" height="34" valign="middle" alt="Tech Stack"/>
-</div>
+<h2 align="center"><img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poke-ball.png" width="24" valign="middle"/>&nbsp;Tech Stack</h2>
 
 <div align="center">
 
@@ -397,9 +396,7 @@ TEZG is a modular monolith in hexagonal style (Plan-2 ARCHITECTURE, Solu-2 detai
 
 </div>
 
-<div align="center">
-<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poke-ball.png" width="24" valign="middle"/>&nbsp;<img src="assets/logo/title-design-principles.svg" height="34" valign="middle" alt="Design Principles"/>
-</div>
+<h2 align="center"><img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poke-ball.png" width="24" valign="middle"/>&nbsp;Design Principles</h2>
 
 - **Peer‑to‑peer settlement, no payment gateway** — the platform never holds funds; buyers and sellers confirm payment and receipt between themselves.
 - **Module boundaries are real boundaries** — each module (catalog, listings, orders, trading, commission, collection, identity...) owns its own data and exposes a public interface; nothing reaches into another module's internals.
