@@ -1184,3 +1184,115 @@
   - `epics.source.mjs`, `epics.md`; `sys_jobs.test.ts`, `sys_fitness.test.ts`;
   - `.github/workflows/jobs-tick.yml`, `docs/DEPLOY.md`.
 - **Decided by:** Martín, on behalf of both.
+
+### 55. Deployment: the two repositories stay apart and both deploy to Vercel on free plans; Render is retired (decision)
+
+- **Phase:** implementation, after #54. The pair had planned one repository on Vercel, and asked whether the frontend split (PR #16) had to be undone because the backend could not run on Vercel. Render's free tier, used in #52, sleeps and is too slow for them.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - The backend is a Next.js application. Vercel runs it as it is, so the split does not have to be undone. Each repository becomes its own Vercel project.
+  - The frontend's rewrite sends `/api` to the backend's Vercel URL instead of Render's, so the browser keeps calling one origin.
+  - The jobs keep running from GitHub Actions (`jobs-tick.yml`), which calls the job routes with `JOBS_SECRET`. A Vercel function may run for 300 s, more than the 4-minute budget of `catalog-refresh`.
+  - The stack has no paid service: Vercel Hobby, Neon Postgres (1 GB per project), Cloudflare R2, Resend and GitHub Actions, each on its free plan. ClamAV needs a server of its own and is replaced in #58.
+- **Known limits:**
+  - Vercel's Hobby plan is for non-commercial use. Once TEZG charges commissions it becomes commercial, and either needs Vercel Pro, which is paid, or a move to a host whose free plan allows commercial use.
+  - On Neon's free plan, writes that would grow the database fail once it reaches 1 GB. The daily price history fills it in about three months (#57).
+- **Agent default:** keeping the two repositories, since one Vercel project per repository already gives a single origin through the rewrite.
+- **Evidence:** the Vercel function limits (300 s by default on all plans); `docs/DEPLOY.md` is rewritten for this stack with the deployment configuration.
+- **Artifact changed:** none in this entry. The deployment configuration follows in its own commit.
+- **Decided by:** Mateo Rubio, on behalf of both.
+
+### 56. Japanese cards without an image show their English twin's, labelled, until TCGdex has their own (feature)
+
+- **Phase:** implementation, after #54, whose follow-up listed the options for the 2,950 Japanese cards without an image.
+- **Persona/Skill:** main agent.
+- **Decision (the pair):** "Combina la de gemela internacional con esperar a Tcg dex, y al abrir una carta japonesa sin imagen avisamos que no tenemos la carta en japonés disponible, pero damos un link como el de PriceCharting si algo. También avisemos igual en las que son de español pero mostramos inglés."
+- **AI output (summary):**
+  - **The link.** Migration `006_catalog_twin_image.sql` adds `CatalogEntry."imageTwinEntryId"`, the English entry whose image a Japanese entry without one shows. A check stops an entry from naming itself.
+    - The link is derived after each completed load by `CAT-1.twins` (`assignImageTwins`), never read from the feed, so it writes no revision.
+    - Each pass audits `catalog.imageTwins.assigned` on the run.
+  - **The match** is one SQL statement in `PgCatRepository.assignImageTwins`:
+    - Candidates share the Pokémon, the artist and the name class: Mega, ex, or a trainer's Pokémon (ロケット団の…).
+    - Each Japanese set maps to the English set that shares the most such cards, at least 3.
+    - The match is the narrowest unique candidate:
+      - in the mapped set;
+      - then in the mapped set narrowed by rarity;
+      - then across sets;
+      - then across sets narrowed by rarity.
+    - Full art is never matched with regular art. The rarities count as full art when the source names them as illustration rare, special illustration rare, ultra rare, hyper rare, mega attack rare, mega hyper rare, shiny ultra rare, secret rare or black white rare. An empty or `None` rarity, as in the Japanese deck sets, counts as regular art.
+    - An ambiguous match links nothing, because a wrong image is worse than none.
+    - An entry with its own image keeps no link, so TCGdex's image replaces the twin's the day it arrives.
+  - **The read.**
+    - `imageUrl` falls back to the twin's image.
+    - `imageSource` says where the image comes from:
+      - `own`;
+      - `english`, for a Spanish promo or energy showing the English image (#54);
+      - `twin`;
+      - null, for no image.
+    - `imageTwinEntryId` names the twin.
+    - The client labels a twin or English image, says the Japanese or Spanish printing is not available, and links to the card on PriceCharting (Phase 2, in tezg-frontend).
+- **Agent default:**
+  - Requiring artist and Pokémon on both sides, rather than matching on name and number, which differ between the Japanese and English sets.
+  - The full-art rule. Without it, a first pass on real data linked 1,992 cards, and some pairs were full art against regular art (Illustration rare ↔ Promo, None ↔ Illustration rare).
+  - A Mega Hyper Rare whose only full-art candidate in the set is the Ultra Rare takes its image. Scarlet & Violet hyper rares are gold versions of the ultra-rare art.
+- **Evidence:**
+  - `cat.v2-twins.test.ts` (new; 4 of its 7 tests):
+    - the unique in-set match;
+    - narrowing by rarity;
+    - the name class;
+    - the audit row;
+    - full art refused against regular art;
+    - an ambiguous match left unlinked;
+    - an own image never twinned;
+    - unlinking when the own image arrives;
+    - `imageSource` own, twin, english and null through `getEntries` and `browseCatalog`.
+  - Removing the full-art rule fails the refusal test.
+  - A real load in development (TCGdex, 5 December 2026), after migration 006: 2,016 of the 2,950 Japanese cards without an image link to a twin, 69%. The full-art rule changed 74 links. No full-art ↔ regular pair remains; the remaining rarity differences are `None` against a regular rarity, promo against regular, and gold ↔ full art.
+  - Through the API: メガリザードンXex 013, 094 and 110 (Double rare, Ultra Rare, Special illustration rare) show the English Mega Charizard X ex 013, 109 and 125 of the same rarities.
+  - `npm run test:ci`.
+- **Artifact changed:**
+  - `schemas/006_catalog_twin_image.sql` (new), `prisma/schema.prisma`;
+  - `catalog/infra/pg.ts`, `ports/cat.v2.ts`, `application/cat.v2.ts`, `dto/cat.v2.dto.ts`;
+  - `application/cat.v2-twins.test.ts` (new).
+- **Decided by:** Martín, on behalf of both.
+
+### 57. Phase 2 API: each platform's latest price with both rates, and a price history of every platform (feature)
+
+- **Phase:** implementation, after #56. The pair asked that the card page show the source and date of each price (EUR → USD → COP, with both rates explainable) and a chart like PriceCharting's.
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **`ObservedPriceDTO` gains four fields:**
+    - `copPerUsdCentavos`, the TRM of `fxRateDate`;
+    - `eurCents`, `usdPerEurMicros` and `eurRateDate`, the euro price and the ECB rate.
+    - With these, the client can write the whole conversion without another call.
+  - **`PriceProvenanceDTO.latestBySource`:** each platform's latest observation at the read's instant, ordered by source. The headline price keeps its rule from #54.
+  - **`catalog.history` (`CAT-3.history`, public query):**
+    - every platform's observations of one card over 30, 90 or 365 days;
+    - each platform's last observation from before the window is included, so a line starts at the window's left edge;
+    - other windows answer `RequestValidationFailed`, and an unknown card answers `CatalogEntryNotFound`;
+    - bound to Story 4.x with `CAT-3`.
+- **Agent default:** 30, 90 and 365 days, the windows PriceCharting offers; the card page's 7-day window stays on `catalog.provenance`.
+- **Pending decision (storage on Neon's free plan, #55):**
+  - The development load stores about 20,800 prices a day at about 480 bytes each, indexes included: about 10 MB a day. That fills 1 GB in about three months, after which inserts fail.
+  - `ReferencePriceObservation` is append-only (AD-CAT-2, UPDATE and DELETE revoked), so deleting old rows needs that rule changed. The options for the pair:
+    1. Store a price only when it changed since the source's last one, with a per-card "last checked" date for freshness. This keeps AD-CAT-2.
+    2. Keep daily prices for 90 days and one a week after that. This amends AD-CAT-2 to allow a retention job.
+    3. Store prices only for cards that someone lists, collects or wants.
+  - The agent recommends 1 and 2 together.
+- **Known limit (a fresh database):** a USD or euro price waits for a TRM covering its date (AD-CAT-2). A new database's first load defers every price observed before its first TRM, and the next day's load stores them. In development the TRM history since August was copied from datos.gov.co; the reload stored 20,809 prices with 0 deferred.
+- **Evidence:**
+  - `cat.v2-twins.test.ts`, its other 3 tests:
+    - each platform's latest price with both rates, ignoring a future observation;
+    - the series of every platform with the carried-in observation;
+    - the windows;
+    - the unknown card.
+  - `router.test.ts` and `sys_fitness.test.ts` count the new procedure.
+  - `gen:api:solu2`, `gen:epics:solu2`, `gen:trace:solu2` (0 problems); `npm run test:ci` (870 tests).
+  - Through the API in development: a Spanish card has the same Cardmarket price as its English printing, so the client labels it "todos los idiomas". A Japanese card's Cardmarket price is its own product: リザードンex SV2a 006 is 0.83 €, against 7.70 € for the English Charizard ex 006.
+- **Artifact changed:**
+  - `dto/cat.v2.dto.ts`, `ports/cat.v2.ts`, `application/cat.v2.ts`, `infra/pg.ts`;
+  - `server/composition.ts`, `server/trpc/inputs.generated.ts`;
+  - `schemas/operations.json`, `openapi.yaml`, `dto.ts`;
+  - `epics.source.mjs`, `epics.md`;
+  - `server/trpc/router.test.ts`, `test-artifacts/fitness/sys_fitness.test.ts`.
+- **Decided by:** Mateo Rubio, on behalf of both.

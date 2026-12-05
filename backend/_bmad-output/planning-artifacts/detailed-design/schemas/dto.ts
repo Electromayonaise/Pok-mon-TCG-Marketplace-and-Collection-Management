@@ -104,6 +104,8 @@ export type { GetSetSummariesRequest, GetSetSummariesResponse } from '../../../.
 export type { ListFeedRunsRequest, ListFeedRunsResponse } from '../../../../src/modules/catalog/index.js';
 // CAT-1.refresh refreshCatalog
 export type { RefreshCatalogRequest, RefreshCatalogResponse } from '../../../../src/modules/catalog/index.js';
+// CAT-3.history getCardPriceHistory
+export type { GetCardPriceHistoryRequest, GetCardPriceHistoryResponse } from '../../../../src/modules/catalog/index.js';
 // CAT-2.quarantine listQuarantinedRows
 export type { ListQuarantinedRowsRequest, ListQuarantinedRowsResponse } from '../../../../src/modules/catalog/index.js';
 

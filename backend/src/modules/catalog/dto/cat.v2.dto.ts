@@ -42,6 +42,12 @@ export interface ObservedPriceDTO {
   source: string;
   copDerivation: CopDerivation;
   fxRateDate: IsoDate | null;
+  /** The TRM `fxRateDate` names (COP centavos per USD), so the COP figure is explainable; null for a COP-native price (decision log Impl-2 #57). Always present on reads. */
+  copPerUsdCentavos?: number | null;
+  /** Decision log Impl-2 #54 and #57: a price read in euros keeps its euros, the ECB rate (USD per EUR in millionths) that made `usdCents`, and that rate's date. Null when the price was not in euros. Always present on reads. */
+  eurCents?: number | null;
+  usdPerEurMicros?: number | null;
+  eurRateDate?: IsoDate | null;
 }
 export interface GetPriceProvenanceRequest {
   /** @minItems 1 @maxItems 500 */
@@ -60,6 +66,8 @@ export interface PriceProvenanceDTO {
   };
   freshness: 'fresh' | 'stale' | null;
   decision: ExplanationDTO;
+  /** Decision log Impl-2 #57: each platform's latest observation (TCGplayer, Cardmarket), by source name; empty without prices. Always present on reads. */
+  latestBySource?: ObservedPriceDTO[];
 }
 export interface GetPriceProvenanceResponse { items: PriceProvenanceDTO[] }
 
@@ -96,6 +104,14 @@ export interface CatalogEntryDTO {
   language?: CatalogLanguage;
   /** The rarity in the source's English wording; null when unknown. Always present on reads. */
   rarity?: string | null;
+  /**
+   * Decision log Impl-2 #56: where `imageUrl` comes from. `own`: the card's own printing; `english`: the English printing
+   * of a Spanish promo or energy; `twin`: the English twin of a Japanese card the source has no image for (see
+   * `imageTwinEntryId`); null without an image. Always present on reads.
+   */
+  imageSource?: 'own' | 'english' | 'twin' | null;
+  /** The English entry whose image a `twin` shows; null otherwise. Always present on reads. */
+  imageTwinEntryId?: CuidId | null;
 }
 export interface BrowseCatalogRequest {
   filters: CatalogFilters;
@@ -109,6 +125,14 @@ export interface BrowseCatalogResponse {
   total: number;
   facets: { name: string; values: { value: string; count: number }[] }[];
 }
+
+// CAT-3.history (decision log Impl-2 #57): one card's observations from every platform, for the card page's chart
+export interface GetCardPriceHistoryRequest {
+  catalogEntryId: CuidId;
+  days: 30 | 90 | 365;
+}
+/** Oldest first, every platform's own observations (never only the headline's), plus each platform's last one before the window. */
+export interface GetCardPriceHistoryResponse { catalogEntryId: CuidId; observations: ObservedPriceDTO[] }
 
 // CAT-1.refresh (decision log Impl-2 #54): the scheduled catalog refresh
 export interface RefreshCatalogRequest { trigger: 'tick' | 'daily-morning' }

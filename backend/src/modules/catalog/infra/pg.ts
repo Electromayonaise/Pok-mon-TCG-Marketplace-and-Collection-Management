@@ -48,20 +48,71 @@ type RunRow = { runId: CuidId; status: FeedRunStatus; cursor: number; startedAt:
 const RUN_COLUMNS = `id AS "runId", status, cursor, "startedAt", "leaseUntil"`;
 const runState = (r: RunRow): RunState => ({ ...r, startedAt: r.startedAt.toISOString(), leaseUntil: r.leaseUntil?.toISOString() ?? null });
 
-/** An observation's columns as stored; BIGINT and DATE are read as text, so nothing is parsed or rounded on the way (AD-CAT-2 rule 5). */
-const OBSERVED_COLUMNS = `"usdCents"::text AS "usdCents", cop::text AS cop, "observedAt", source, "copDerivation", "fxRateDate"::text AS "fxRateDate"`;
-type ObservedRow = { usdCents: string | null; cop: string; observedAt: Date; source: string; copDerivation: ObservedPriceDTO['copDerivation']; fxRateDate: string | null };
+/**
+ * An observation's columns as stored; BIGINT and DATE are read as text, so nothing is parsed or rounded on the way (AD-CAT-2
+ * rule 5). Decision log Impl-2 #57: the TRM the row names and its euros with their ECB rate ride along, so a client can
+ * explain the COP figure. Unqualified, so the list works over any relation with the observation's columns.
+ */
+const OBSERVED_COLUMNS = `"usdCents"::text AS "usdCents", cop::text AS cop, "observedAt", source, "copDerivation", "fxRateDate"::text AS "fxRateDate",
+  (SELECT f."copPerUsdCentavos"::text FROM "FxRate" f WHERE f."validFrom" = "fxRateDate") AS "copPerUsdCentavos",
+  "eurCents"::text AS "eurCents", "usdPerEurMicros"::text AS "usdPerEurMicros", "eurRateDate"::text AS "eurRateDate"`;
+type ObservedRow = {
+  usdCents: string | null; cop: string; observedAt: Date; source: string; copDerivation: ObservedPriceDTO['copDerivation']; fxRateDate: string | null;
+  copPerUsdCentavos: string | null; eurCents: string | null; usdPerEurMicros: string | null; eurRateDate: string | null;
+};
+const num = (v: string | null): number | null => (v === null ? null : Number(v));
 const observed = (r: ObservedRow): ObservedPriceDTO => ({
-  usdCents: r.usdCents === null ? null : Number(r.usdCents), cop: Number(r.cop), observedAt: r.observedAt.toISOString(),
-  source: r.source, copDerivation: r.copDerivation, fxRateDate: r.fxRateDate,
+  usdCents: num(r.usdCents), cop: Number(r.cop), observedAt: r.observedAt.toISOString(),
+  source: r.source, copDerivation: r.copDerivation, fxRateDate: r.fxRateDate, copPerUsdCentavos: num(r.copPerUsdCentavos),
+  eurCents: num(r.eurCents), usdPerEurMicros: num(r.usdPerEurMicros), eurRateDate: r.eurRateDate,
 });
+function groupObserved(rows: (ObservedRow & { catalogEntryId: CuidId })[]): Map<CuidId, ObservedPriceDTO[]> {
+  const series = new Map<CuidId, ObservedPriceDTO[]>();
+  for (const r of rows) {
+    const list = series.get(r.catalogEntryId) ?? [];
+    list.push(observed(r));
+    series.set(r.catalogEntryId, list);
+  }
+  return series;
+}
 const FX_COLUMNS = `"copPerUsdCentavos"::text AS "copPerUsdCentavos", "validFrom"::text AS "validFrom", "validTo"::text AS "validTo"`;
 type FxRow = { copPerUsdCentavos: string; validFrom: string; validTo: string };
 const fxRate = (r: FxRow | undefined): FxRateRow | null => (r ? { ...r, copPerUsdCentavos: Number(r.copPerUsdCentavos) } : null);
 
 // The set's code and name ride along on every entry (decision log Impl-2 #45); correlated, so the column list works over
-// "CatalogEntry" and over any CTE that keeps its "setId".
-const ENTRY_COLUMNS = `id AS "catalogEntryId", "setId", (SELECT cs.code FROM "CatalogSet" cs WHERE cs.id = "setId") AS "setCode", (SELECT cs.name FROM "CatalogSet" cs WHERE cs.id = "setId") AS "setName", (SELECT cs."nameEs" FROM "CatalogSet" cs WHERE cs.id = "setId") AS "setNameEs", kind, name, number, pokemon, colour, style, artist, "imageUrl", language, rarity`;
+// "CatalogEntry" and over any CTE that keeps its columns, aliased `e`. Decision log Impl-2 #56: the entry's own image wins;
+// without one, its English twin's, and `imageSource` says which (a TCGdex image under another language's path is that
+// language's printing).
+const ENTRY_COLUMNS = `e.id AS "catalogEntryId", e."setId", (SELECT cs.code FROM "CatalogSet" cs WHERE cs.id = e."setId") AS "setCode",
+  (SELECT cs.name FROM "CatalogSet" cs WHERE cs.id = e."setId") AS "setName", (SELECT cs."nameEs" FROM "CatalogSet" cs WHERE cs.id = e."setId") AS "setNameEs",
+  e.kind, e.name, e.number, e.pokemon, e.colour, e.style, e.artist, e.language, e.rarity,
+  COALESCE(e."imageUrl", (SELECT t."imageUrl" FROM "CatalogEntry" t WHERE t.id = e."imageTwinEntryId")) AS "imageUrl",
+  CASE WHEN e."imageUrl" IS NOT NULL THEN
+         CASE WHEN e.language <> 'en' AND e."imageUrl" LIKE 'https://assets.tcgdex.net/en/%' THEN 'english' ELSE 'own' END
+       WHEN e."imageTwinEntryId" IS NOT NULL AND EXISTS (SELECT 1 FROM "CatalogEntry" t WHERE t.id = e."imageTwinEntryId" AND t."imageUrl" IS NOT NULL) THEN 'twin'
+  END AS "imageSource",
+  CASE WHEN e."imageUrl" IS NULL THEN e."imageTwinEntryId" END AS "imageTwinEntryId"`;
+/**
+ * Decision log Impl-2 #56: the name class two printings of one card share in English and in Japanese: Mega, ex, and a
+ * trainer's Pokémon ("Team Rocket's Mewtwo ex", ロケット団のミュウツーex). The Pokémon itself is compared by its English
+ * name, which the feed writes for every language.
+ */
+const TWIN_CLASS = `concat_ws(',',
+  CASE WHEN name ~ '^(Mega |メガ)' THEN 'mega' END,
+  CASE WHEN name ~ 'ex$' THEN 'ex' END,
+  CASE WHEN name ~ '''s |の' THEN 'owned' END)`;
+/**
+ * Decision log Impl-2 #56: whether a rarity is printed as full art. A full-art printing and a regular printing of one
+ * Pokémon by one artist are different pictures, so a twin is refused when both sides are known and disagree. A rarity
+ * the feed leaves empty or 'None' (the Japanese deck sets) is regular art; a rarity whose art varies is unknown (NULL)
+ * and decides nothing.
+ */
+const FULL_ART = `CASE
+  WHEN lower(rarity) IN ('illustration rare', 'special illustration rare', 'ultra rare', 'hyper rare', 'mega attack rare',
+    'mega hyper rare', 'shiny ultra rare', 'secret rare', 'black white rare') THEN TRUE
+  WHEN rarity IS NULL OR lower(rarity) IN ('', 'none', 'common', 'uncommon', 'rare', 'double rare', 'ace spec rare',
+    'shiny rare', 'promo') THEN FALSE
+END`;
 const BROWSE_ORDER = `"setId", "numberSort", id`;
 
 /**
@@ -315,6 +366,74 @@ export class PgCatRepository implements CatRepository {
     return new Map(rows.map((r) => [r.catalogEntryId, observed(r)]));
   }
 
+  async latestBySource(tx: Tx, ids: CuidId[], asOf: IsoInstant): Promise<Map<CuidId, ObservedPriceDTO[]>> {
+    const { rows } = await tx.query<ObservedRow & { catalogEntryId: CuidId }>(
+      `SELECT "catalogEntryId", ${OBSERVED_COLUMNS} FROM (
+         SELECT DISTINCT ON ("catalogEntryId", source) * FROM "ReferencePriceObservation"
+         WHERE "catalogEntryId" = ANY($1) AND "observedAt" <= $2 ORDER BY "catalogEntryId", source, "observedAt" DESC, id
+       ) o ORDER BY "catalogEntryId", source`,
+      [ids, asOf],
+    );
+    return groupObserved(rows);
+  }
+
+  async cardPriceHistory(tx: Tx, id: CuidId, from: IsoInstant, to: IsoInstant): Promise<ObservedPriceDTO[]> {
+    const { rows } = await tx.query<ObservedRow>(
+      `SELECT ${OBSERVED_COLUMNS} FROM (
+         SELECT * FROM "ReferencePriceObservation" WHERE "catalogEntryId" = $1 AND "observedAt" BETWEEN $2 AND $3
+         UNION ALL
+         (SELECT DISTINCT ON (source) * FROM "ReferencePriceObservation" WHERE "catalogEntryId" = $1 AND "observedAt" < $2
+          ORDER BY source, "observedAt" DESC, id)
+       ) o ORDER BY "observedAt", source, id`,
+      [id, from, to],
+    );
+    return rows.map(observed);
+  }
+
+  async assignImageTwins(tx: Tx): Promise<{ linked: number; changed: number }> {
+    const { rows } = await tx.query<{ linked: number; changed: number }>(
+      `WITH card AS (
+         SELECT id, "setId", language, "imageUrl", pokemon, artist, lower(rarity) AS rarity, ${TWIN_CLASS} AS cls, ${FULL_ART} AS full
+         FROM "CatalogEntry" WHERE kind = 'card' AND language IN ('ja', 'en') AND pokemon IS NOT NULL AND artist IS NOT NULL
+       ),
+       en AS (SELECT * FROM card WHERE language = 'en' AND "imageUrl" IS NOT NULL),
+       ja AS (SELECT * FROM card WHERE language = 'ja'),
+       -- Each Japanese set's English counterpart: the set sharing the most Pokémon, artist and name class, at least 3.
+       setmap AS (
+         SELECT DISTINCT ON (j."setId") j."setId" AS "jaSet", e."setId" AS "enSet"
+         FROM ja j JOIN en e USING (pokemon, artist, cls)
+         GROUP BY j."setId", e."setId" HAVING count(DISTINCT j.id) >= 3
+         ORDER BY j."setId", count(DISTINCT j.id) DESC, e."setId"
+       ),
+       cand AS (
+         SELECT j.id AS "jaId", e.id AS "enId", COALESCE(e."setId" = m."enSet", FALSE) AS "inSet", j.rarity IS NOT DISTINCT FROM e.rarity AS "sameRarity"
+         FROM ja j JOIN en e USING (pokemon, artist, cls) LEFT JOIN setmap m ON m."jaSet" = j."setId"
+         WHERE j."imageUrl" IS NULL AND (j.full IS NULL OR e.full IS NULL OR j.full = e.full)
+       ),
+       -- The narrowest unique match: in the mapped set, then narrowed by rarity; else across sets, then by rarity.
+       pick AS (
+         SELECT "jaId", CASE
+           WHEN count(*) FILTER (WHERE "inSet") = 1 THEN min("enId") FILTER (WHERE "inSet")
+           WHEN count(*) FILTER (WHERE "inSet") > 1 THEN
+             CASE WHEN count(*) FILTER (WHERE "inSet" AND "sameRarity") = 1 THEN min("enId") FILTER (WHERE "inSet" AND "sameRarity") END
+           WHEN count(*) = 1 THEN min("enId")
+           WHEN count(*) FILTER (WHERE "sameRarity") = 1 THEN min("enId") FILTER (WHERE "sameRarity")
+         END AS twin
+         FROM cand GROUP BY "jaId"
+       ),
+       target AS (
+         SELECT c.id, CASE WHEN c."imageUrl" IS NULL THEN p.twin END AS twin
+         FROM "CatalogEntry" c LEFT JOIN pick p ON p."jaId" = c.id WHERE c.language = 'ja'
+       ),
+       moved AS (
+         UPDATE "CatalogEntry" c SET "imageTwinEntryId" = t.twin FROM target t
+         WHERE c.id = t.id AND c."imageTwinEntryId" IS DISTINCT FROM t.twin RETURNING c.id
+       )
+       SELECT (SELECT count(*)::int FROM target WHERE twin IS NOT NULL) AS linked, (SELECT count(*)::int FROM moved) AS changed`,
+    );
+    return rows[0]!;
+  }
+
   async readRateCovering(tx: Tx, date: IsoDate): Promise<FxRateRow | null> {
     const { rows } = await tx.query<FxRow>(`SELECT ${FX_COLUMNS} FROM "FxRate" WHERE "validFrom" <= $1::date AND "validTo" >= $1::date`, [date]);
     return fxRate(rows[0]);
@@ -353,7 +472,7 @@ export class PgCatRepository implements CatRepository {
   async browse(tx: Tx, filters: CatalogFilters, limit: number, offset: number): Promise<BrowseCatalogResponse> {
     const params: unknown[] = [];
     const where = catalogPredicate(filters, params);
-    const page = `SELECT ${ENTRY_COLUMNS}, "numberSort" FROM m ORDER BY ${BROWSE_ORDER} LIMIT $${params.push(limit)} OFFSET $${params.push(offset)}`;
+    const page = `SELECT ${ENTRY_COLUMNS}, e."numberSort" FROM m e ORDER BY ${BROWSE_ORDER} LIMIT $${params.push(limit)} OFFSET $${params.push(offset)}`;
     const facet = (column: string) =>
       `(SELECT COALESCE(json_agg(json_build_object('value', v, 'count', c) ORDER BY v), '[]') FROM (SELECT ${column} AS v, count(*)::int AS c FROM m GROUP BY 1) f)`;
     const { rows } = await tx.query<{ total: number; entries: (CatalogEntryDTO & { numberSort: number })[]; setFacet: BrowseCatalogResponse['facets'][number]['values']; kindFacet: BrowseCatalogResponse['facets'][number]['values'] }>(
@@ -375,7 +494,7 @@ export class PgCatRepository implements CatRepository {
   }
 
   async entriesByIds(tx: Tx, ids: CuidId[]): Promise<CatalogEntryDTO[]> {
-    const { rows } = await tx.query<CatalogEntryDTO>(`SELECT ${ENTRY_COLUMNS} FROM "CatalogEntry" WHERE id = ANY($1)`, [ids]);
+    const { rows } = await tx.query<CatalogEntryDTO>(`SELECT ${ENTRY_COLUMNS} FROM "CatalogEntry" e WHERE e.id = ANY($1)`, [ids]);
     return rows;
   }
 
@@ -391,13 +510,7 @@ export class PgCatRepository implements CatRepository {
        ) o WHERE o."eurCents" IS NULL OR NOT o."hasDirect" ORDER BY "catalogEntryId", "observedAt", source, id`,
       [ids, from, to],
     );
-    const series = new Map<CuidId, ObservedPriceDTO[]>();
-    for (const r of rows) {
-      const list = series.get(r.catalogEntryId) ?? [];
-      list.push(observed(r));
-      series.set(r.catalogEntryId, list);
-    }
-    return series;
+    return groupObserved(rows);
   }
 
   async setSummaries(tx: Tx, setIds: CuidId[]): Promise<{ setId: CuidId; name: string; nameEs: string | null; cardEntryCount: number }[]> {

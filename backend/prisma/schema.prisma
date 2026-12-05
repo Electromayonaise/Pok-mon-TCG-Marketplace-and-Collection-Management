@@ -172,12 +172,16 @@ model CatalogEntry {
   updatedAt                 DateTime                    @db.Timestamptz(6)
   language                  String                      @default("en")
   rarity                    String?
+  imageTwinEntryId          String?
+  CatalogEntry              CatalogEntry?               @relation("CatalogEntryToCatalogEntry", fields: [imageTwinEntryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_CatalogEntry        CatalogEntry[]              @relation("CatalogEntryToCatalogEntry")
   CatalogSet                CatalogSet                  @relation(fields: [setId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   CatalogEntryRevision      CatalogEntryRevision[]
   ReferencePriceObservation ReferencePriceObservation[]
   @@index([language, setId, numberSort], map: "catalog_entry_language")
   @@index([nameKey], map: "catalog_entry_name_key")
   @@index([setId, numberSort], map: "catalog_entry_set_order")
+  @@index([pokemon, artist], map: "catalog_entry_twin_lookup", where: raw("((language = 'en'::text) AND (\"imageUrl\" IS NOT NULL))"))
 }
 
 /// @owner catalog

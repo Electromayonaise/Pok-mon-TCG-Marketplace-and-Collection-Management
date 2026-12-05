@@ -1873,6 +1873,95 @@ paths:
                 required:
                   - "catalogEntryIds"
                   - "period"
+  "/api/trpc/catalog.history":
+    get:
+      operationId: "catalog_history"
+      summary: "CAT-3.history getCardPriceHistory (contracts.md §3)"
+      tags:
+        - "catalog"
+      x-procedure-builder: "public"
+      x-actor-fields-from-session: []
+      responses:
+        "200":
+          description: "Success: the tRPC result envelope."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "result"
+                properties:
+                  result:
+                    type: "object"
+                    required:
+                      - "data"
+                    properties:
+                      data:
+                        "$ref": "#/components/schemas/GetCardPriceHistoryResponse"
+        "400":
+          description: "Refusal: RequestValidationFailed."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "RequestValidationFailed"
+                          httpStatus:
+                            const: 400
+        "404":
+          description: "Refusal: CatalogEntryNotFound."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "CatalogEntryNotFound"
+                          httpStatus:
+                            const: 404
+        "500":
+          "$ref": "#/components/responses/Unexpected"
+      parameters:
+        - name: "input"
+          in: "query"
+          required: true
+          description: "The procedure input, JSON-encoded (tRPC 11, non-batched)."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties:
+                  catalogEntryId:
+                    type: "string"
+                    pattern: "^[a-z][0-9a-z]{23}$"
+                  days:
+                    anyOf:
+                      - const: 30
+                      - const: 90
+                      - const: 365
+                required:
+                  - "catalogEntryId"
+                  - "days"
   "/api/trpc/catalog.browse":
     get:
       operationId: "catalog_browse"
@@ -13585,6 +13674,20 @@ components:
           anyOf:
             - type: "string"
             - type: "null"
+        imageSource:
+          type:
+            - "string"
+            - "null"
+          enum:
+            - "own"
+            - "english"
+            - "twin"
+            - null
+        imageTwinEntryId:
+          anyOf:
+            - type: "string"
+              pattern: "^[a-z][0-9a-z]{23}$"
+            - type: "null"
       required:
         - "catalogEntryId"
         - "setId"
@@ -14512,6 +14615,20 @@ components:
         - "hasActiveListings"
         - "listings"
         - "excluded"
+    GetCardPriceHistoryResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        catalogEntryId:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        observations:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/ObservedPriceDTO"
+      required:
+        - "catalogEntryId"
+        - "observations"
     GetComprobanteUrlResponse:
       type: "object"
       additionalProperties: false
@@ -15585,6 +15702,23 @@ components:
             - type: "string"
               format: "date"
             - type: "null"
+        copPerUsdCentavos:
+          anyOf:
+            - type: "number"
+            - type: "null"
+        eurCents:
+          anyOf:
+            - type: "number"
+            - type: "null"
+        usdPerEurMicros:
+          anyOf:
+            - type: "number"
+            - type: "null"
+        eurRateDate:
+          anyOf:
+            - type: "string"
+              format: "date"
+            - type: "null"
       required:
         - "usdCents"
         - "cop"
@@ -15837,6 +15971,10 @@ components:
             - null
         decision:
           "$ref": "#/components/schemas/ExplanationDTO"
+        latestBySource:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/ObservedPriceDTO"
       required:
         - "catalogEntryId"
         - "lastTransactionReference"

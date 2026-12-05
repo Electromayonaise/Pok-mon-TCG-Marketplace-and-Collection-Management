@@ -182,6 +182,7 @@ function resolvers(s: { idn: IdnServiceV2; ver: VerServiceV2; cat: CatServiceV2;
     'catalog.feed.continue': ({ runId }, actorId) => s.cat.continueFeedRun({ actorId, runId }),
     'catalog.feed.runs': ({ cursor }, actorId) => s.cat.listFeedRuns({ actorId, cursor }),
     'catalog.provenance': (input) => s.cat.getPriceProvenance(input),
+    'catalog.history': (input) => s.cat.getCardPriceHistory(input),
     'catalog.browse': ({ filters, page, pageSize }) => s.cat.browseCatalog({ filters: defined(filters), page, pageSize }),
     'catalog.fx.retry': () => s.cat.fetchTrm({ trigger: 'admin' }),
     'catalog.fx.breaker': (_input, actorId) => s.cat.getFxSourceBreaker({ actorId }),

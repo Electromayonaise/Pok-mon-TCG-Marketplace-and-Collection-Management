@@ -160,6 +160,17 @@ export interface CatRepository {
    * entries with none are absent. Decision log Impl-2 #54: an observation without euros wins over every euro-derived one.
    */
   latestObservations(tx: Tx, ids: CuidId[], asOf: IsoInstant): Promise<Map<CuidId, ObservedPriceDTO>>;
+  /** Decision log Impl-2 #57: per entry, each source's latest observation with `"observedAt" ≤ asOf`, by source; entries with none are absent. */
+  latestBySource(tx: Tx, ids: CuidId[], asOf: IsoInstant): Promise<Map<CuidId, ObservedPriceDTO[]>>;
+  /** CAT-3.history (decision log Impl-2 #57): one entry's observations of every source in `[from, to]`, plus each source's last one before `from`, oldest first. */
+  cardPriceHistory(tx: Tx, id: CuidId, from: IsoInstant, to: IsoInstant): Promise<ObservedPriceDTO[]>;
+  /**
+   * CAT-1.twins (decision log Impl-2 #56): links each Japanese card without its own image to its English twin, the one
+   * English card with an image that has its Pokémon, artist, name class and (when it narrows) rarity, searched first in
+   * the English set that shares the most such cards with the Japanese set, then in every English set; unlinks one whose
+   * match stopped being unique. Returns how many are linked after the call and how many links changed.
+   */
+  assignImageTwins(tx: Tx): Promise<{ linked: number; changed: number }>;
   /** AD-CAT-3 rule 5: the row whose `[validFrom, validTo]` covers `date`. */
   readRateCovering(tx: Tx, date: IsoDate): Promise<FxRateRow | null>;
   /** AD-CAT-3 rule 5: the latest row that ended before `date` (the carried-forward rate). */
