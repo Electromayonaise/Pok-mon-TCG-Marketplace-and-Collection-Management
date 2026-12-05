@@ -102,16 +102,17 @@ const TWIN_CLASS = `concat_ws(',',
   CASE WHEN name ~ 'ex$' THEN 'ex' END,
   CASE WHEN name ~ '''s |の' THEN 'owned' END)`;
 /**
- * Decision log Impl-2 #56: whether a rarity is printed as full art. A full-art printing and a regular printing of one
- * Pokémon by one artist are different pictures, so a twin is refused when both sides are known and disagree. A rarity
- * the feed leaves empty or 'None' (the Japanese deck sets) is regular art; a rarity whose art varies is unknown (NULL)
- * and decides nothing.
+ * Decision log Impl-2 #56 and #61: how a rarity is printed, regular, full art or gold. Printings of one Pokémon by one
+ * artist in two of these styles are different pictures, so a twin is refused when both sides are known and disagree:
+ * a gold Mega Hyper Rare is not the image of a silver full-art Ultra Rare. A rarity the feed leaves empty or 'None' (the
+ * Japanese deck sets) is regular art; a rarity whose art varies is unknown (NULL) and decides nothing.
  */
-const FULL_ART = `CASE
-  WHEN lower(rarity) IN ('illustration rare', 'special illustration rare', 'ultra rare', 'hyper rare', 'mega attack rare',
-    'mega hyper rare', 'shiny ultra rare', 'secret rare', 'black white rare') THEN TRUE
+const ART_STYLE = `CASE
+  WHEN lower(rarity) IN ('hyper rare', 'mega hyper rare') THEN 'gold'
+  WHEN lower(rarity) IN ('illustration rare', 'special illustration rare', 'ultra rare', 'mega attack rare',
+    'shiny ultra rare', 'secret rare', 'black white rare') THEN 'full'
   WHEN rarity IS NULL OR lower(rarity) IN ('', 'none', 'common', 'uncommon', 'rare', 'double rare', 'ace spec rare',
-    'shiny rare', 'promo') THEN FALSE
+    'shiny rare', 'promo') THEN 'regular'
 END`;
 const BROWSE_ORDER = `"setId", "numberSort", id`;
 
@@ -393,7 +394,7 @@ export class PgCatRepository implements CatRepository {
   async assignImageTwins(tx: Tx): Promise<{ linked: number; changed: number }> {
     const { rows } = await tx.query<{ linked: number; changed: number }>(
       `WITH card AS (
-         SELECT id, "setId", language, "imageUrl", pokemon, artist, lower(rarity) AS rarity, ${TWIN_CLASS} AS cls, ${FULL_ART} AS full
+         SELECT id, "setId", language, "imageUrl", pokemon, artist, lower(rarity) AS rarity, ${TWIN_CLASS} AS cls, ${ART_STYLE} AS art
          FROM "CatalogEntry" WHERE kind = 'card' AND language IN ('ja', 'en') AND pokemon IS NOT NULL AND artist IS NOT NULL
        ),
        en AS (SELECT * FROM card WHERE language = 'en' AND "imageUrl" IS NOT NULL),
@@ -408,7 +409,7 @@ export class PgCatRepository implements CatRepository {
        cand AS (
          SELECT j.id AS "jaId", e.id AS "enId", COALESCE(e."setId" = m."enSet", FALSE) AS "inSet", j.rarity IS NOT DISTINCT FROM e.rarity AS "sameRarity"
          FROM ja j JOIN en e USING (pokemon, artist, cls) LEFT JOIN setmap m ON m."jaSet" = j."setId"
-         WHERE j."imageUrl" IS NULL AND (j.full IS NULL OR e.full IS NULL OR j.full = e.full)
+         WHERE j."imageUrl" IS NULL AND (j.art IS NULL OR e.art IS NULL OR j.art = e.art)
        ),
        -- The narrowest unique match: in the mapped set, then narrowed by rarity; else across sets, then by rarity.
        pick AS (

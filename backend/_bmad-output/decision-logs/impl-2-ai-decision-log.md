@@ -1408,3 +1408,31 @@
   - `npm run test:ci`.
 - **Artifact changed:** `server/adapters/sanitizer.ts` and its test.
 - **Decided by:** Martín, on behalf of both.
+
+### 61. Image twins never cross regular, full-art and gold printings (fix)
+
+- **Phase:** implementation, after #60. Martín opened the Japanese Mega Lucario ex #228 (MEGAドリームex, M2a-228) and saw a gold card priced at $19.944 COP, which no gold Mega Lucario sells for.
+- **Persona/Skill:** main agent.
+- **What was wrong:**
+  - **The price was right.** M2a-228 is the Japanese Ultra Rare, a silver full art, not the gold card. Cardmarket product 861471 trends near €5–6 on TCGdex, and we recorded €5,25.
+  - **The image was wrong.** The twin matcher (#56) gave M2a-228 the picture of en me01-188, the gold Mega Hyper Rare by the same artist (5ban Graphics). Inside the mapped set the matcher narrowed by rarity. A unique match across sets was accepted whatever its rarity, so the gold card was the only candidate and won.
+- **AI output (summary):**
+  - **Every rarity has an art style:** regular, full or gold (`ART_STYLE` in `catalog/infra/pg.ts`):
+    - gold: Hyper Rare, Mega Hyper Rare;
+    - full: Illustration Rare, Special Illustration Rare, Ultra Rare, Mega Attack Rare, Shiny Ultra Rare, Secret Rare, Black White Rare;
+    - regular: no rarity, Common, Uncommon, Rare, Double Rare, ACE SPEC Rare, Shiny Rare, Promo.
+  - **A twin is refused when both sides have a known style and the styles differ.** An unknown rarity still matches on the other keys, as before.
+- **Agent default:** a Japanese card with no twin left shows the empty frame plus the notice "Aún no tenemos la imagen de esta carta en japonés", with the PriceCharting link. Before, that notice appeared only on a borrowed picture (frontend, #63).
+- **Evidence:**
+  - **New test** in `cat.v2-twins.test.ts`: a gold card is refused for a silver full art, and gold still twins with gold. It failed before the change. The catalog suite passes: 12 files, 145 tests.
+  - **The pass, run once on the dev database:** 2,020 cards linked, against 2,016 before.
+    - Unlinked:
+      - M2a-228 (Ultra Rare), which had the gold me01-188;
+      - M2-116 (Mega Hyper Rare), which had the Ultra Rare me02-109.
+    - Newly linked, gold to gold: SV10-130 → sv10-240, SV10-131 → sv10-242, SV5M-098 → sv05-213, SV5M-099 → sv05-216, SV5M-100 → sv05-217, SV8-136 → sv08-247.
+    - M1L-092, the Japanese gold Mega Lucario, keeps me01-188.
+  - **Screenshot** of the M2a-228 page: no gold picture, the notice and the link.
+  - `npm run test:ci`.
+- **Artifact changed:** `catalog/infra/pg.ts` and `catalog/application/cat.v2-twins.test.ts`.
+- **Decided by:** Mateo Rubio, on behalf of both.
+

@@ -1,6 +1,6 @@
 // Decision log Impl-2 #56 and #57. CAT-1.twins: after a completed load, a Japanese entry without an image borrows its
 // English twin's (the narrowest unique match by Pokémon, artist and name class, in the mapped set first, narrowed by
-// rarity, never full art against regular art); its own image always wins, and an ambiguous match links nothing. The
+// rarity, never across regular, full-art and gold printings); its own image always wins, and an ambiguous match links nothing. The
 // read says where the image came from. CAT-3 latestBySource and CAT-3.history: each source's latest price with both
 // rates, and every source's series over 30, 90 or 365 days with the observation each source carries in.
 import { describe, expect, it } from 'vitest';
@@ -74,6 +74,21 @@ describe('CatServiceV2 image twins (CAT-1.twins, decision log Impl-2 #56)', () =
     expect(await twinOf('jamew')).toBeNull();
     expect(await twinOf('jaeevee')).toBeNull();
     expect(await twinOf('japika')).toBeNull();
+  });
+
+  it('refuses a gold printing for a silver full art, and still twins gold with gold (decision log Impl-2 #61)', async () => {
+    await given();
+    await mappedSets();
+    // The real case: the Japanese MEGA Dream ex SR Mega Lucario ex (M2a-228) by 5ban Graphics, whose only English
+    // candidate by Pokémon, artist and name class is the gold Mega Hyper Rare of another set.
+    await catalogSet(db, { id: id('meset'), code: 'ME01' });
+    await catalogSet(db, { id: id('m2aset'), code: 'JA-M2A' });
+    const gold = await card('enluc', { setId: 'meset', name: 'Mega Lucario ex', number: '188', pokemon: 'Lucario', artist: '5ban Graphics', rarity: 'Mega Hyper Rare' });
+    await card('jalucsr', { setId: 'm2aset', name: 'メガルカリオex', number: '228', pokemon: 'Lucario', artist: '5ban Graphics', rarity: 'Ultra Rare', language: 'ja', image: false });
+    await card('jalucgold', { setId: 'jaset', name: 'メガルカリオex', number: '092', pokemon: 'Lucario', artist: '5ban Graphics', rarity: 'Mega Hyper Rare', language: 'ja', image: false });
+    await completeRun();
+    expect(await twinOf('jalucsr')).toBeNull();
+    expect(await twinOf('jalucgold')).toBe(gold);
   });
 
   it("unlinks a twin the day the source sends the entry's own image", async () => {
