@@ -153,6 +153,7 @@ model CapabilityAuditRead {
 
 /// @owner catalog
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model CatalogEntry {
   id                        String                      @id
   externalKey               String                      @unique
@@ -169,9 +170,12 @@ model CatalogEntry {
   imageUrl                  String?
   createdAt                 DateTime                    @db.Timestamptz(6)
   updatedAt                 DateTime                    @db.Timestamptz(6)
+  language                  String                      @default("en")
+  rarity                    String?
   CatalogSet                CatalogSet                  @relation(fields: [setId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   CatalogEntryRevision      CatalogEntryRevision[]
   ReferencePriceObservation ReferencePriceObservation[]
+  @@index([language, setId, numberSort], map: "catalog_entry_language")
   @@index([nameKey], map: "catalog_entry_name_key")
   @@index([setId, numberSort], map: "catalog_entry_set_order")
 }
@@ -202,6 +206,7 @@ model CatalogSet {
   cardCount    Int?
   createdAt    DateTime       @db.Timestamptz(6)
   updatedAt    DateTime       @db.Timestamptz(6)
+  nameEs       String?
   CatalogEntry CatalogEntry[]
 }
 

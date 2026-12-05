@@ -35,6 +35,8 @@ export type FeedSourceRow = Record<string, string | number | null>;
 export interface FeedSourceSet {
   code: string;
   name: string;
+  /** The set's Spanish name, when the source has one (decision log Impl-2 #53); `name` is the English one. */
+  nameEs?: string | null;
   era: string;
   releaseDate: IsoDate | null;
   cardCount: number | null;

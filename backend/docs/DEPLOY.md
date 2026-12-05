@@ -1,6 +1,6 @@
 # Deploying TEZG
 
-This guide puts TEZG online with the providers chosen in decision log Impl-2 #52: **Render** for the backend, its PostgreSQL and the virus scanner, **Vercel** for the frontend, **Cloudflare R2** for files, **Resend** for email and **Scrydex** for card prices. Nothing here has been deployed yet. Each section lists the accounts and keys it needs.
+This guide puts TEZG online with the providers chosen in decision log Impl-2 #52: **Render** for the backend, its PostgreSQL and the virus scanner, **Vercel** for the frontend, **Cloudflare R2** for files, **Resend** for email and **TCGdex** for the catalog and card prices (decision log Impl-2 #53). Nothing here has been deployed yet. Each section lists the accounts and keys it needs.
 
 ```
 browser ──► https://<frontend> (Vercel) ──┬── /*      the built app
@@ -9,7 +9,7 @@ browser ──► https://<account>.r2.cloudflarestorage.com   uploads and downl
 
 tezg-backend (Render, Docker) ──► tezg-db (Render PostgreSQL 16)
                               ──► tezg-clamav (Render private service, clamd on 3310)
-                              ──► R2 · Resend · Scrydex · datos.gov.co
+                              ──► R2 · Resend · TCGdex · datos.gov.co
 GitHub Actions jobs-tick ──► POST /api/jobs/<job>  (JOBS_SECRET bearer)
 ```
 
@@ -22,11 +22,11 @@ These are list prices from December 2026; check them before signing up.
 | Render web service `tezg-backend` | Starter, 512 MB | 7 |
 | Render PostgreSQL `tezg-db` | Basic 256 MB | 6 |
 | Render private service `tezg-clamav` | Standard, 2 GB (clamd loads its signatures into memory) | 25 |
-| Scrydex | Starter, 5,000 credits (a 200-card set costs 3 credits per load) | 29 |
+| TCGdex | Free, no key | 0 |
 | Vercel | Hobby for a trial; Pro (20) once the site is commercial | 0–20 |
 | Cloudflare R2 | 10 GB and 1 M writes free, no egress fees | 0 |
 | Resend | 3,000 emails free | 0 |
-| **Total** | | **67–87** |
+| **Total** | | **38–58** |
 
 ## 1. Cloudflare R2: files
 
@@ -58,14 +58,13 @@ Variables: `TEZG_STORAGE=s3`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S
 
 Variables: `RESEND_API_KEY`, and `EMAIL_FROM`, a sender on the verified domain, for example `TEZG <no-responder@tezg.co>`.
 
-## 3. Scrydex: catalog and prices
+## 3. TCGdex: catalog and prices
 
-pokemontcg.io stopped updating its prices on 2026-10-15. Its cards and images still load, but the prices are stale, so production reads Scrydex.
+TCGdex (https://tcgdex.dev) is free and needs no account. A catalog load reads every Scarlet & Violet and Mega Evolution set, and stores each card in English, Spanish and Japanese as a separate catalog entry. Card images are linked from TCGdex's CDN and are not copied. English cards carry TCGplayer's market price in USD, converted to COP with the TRM of the day. Spanish and Japanese cards have no price from this source yet.
 
-1. Subscribe to Scrydex (the Starter plan is enough) and create an API key. The dashboard also shows the team ID.
-2. `TEZG_CATALOG_SETS` takes the same set ids as pokemontcg.io (`sv3pt5`, `sv8`…). Catalog entries keep their keys, so switching sources updates entries rather than duplicating them.
+The first load covers about 12,000 printings and takes several *continue* steps. Later loads only rewrite what changed. For now the admin starts each load from `/admin/catalogo`; a daily catalog job is planned. Read TCGdex's terms before launch.
 
-Variables: `TEZG_CATALOG_SOURCE=scrydex`, `TEZG_CATALOG_SETS`, `SCRYDEX_API_KEY`, `SCRYDEX_TEAM_ID`. The TRM comes from datos.gov.co (`TEZG_FX_SOURCE=datos-gov`) and needs no key.
+Variables: `TEZG_CATALOG_SOURCE=tcgdex`. `TEZG_TCGDEX_SERIES` (default `sv,me`), `TEZG_TCGDEX_SERIES_JA` (default `SV,M`) and `TEZG_TCGDEX_LANGUAGES` (default `en,es,ja`) narrow the load. `TEZG_CATALOG_SETS`, when set, keeps only those TCGdex set ids. Scrydex (`TEZG_CATALOG_SOURCE=scrydex`, paid) still works as an alternative. The TRM comes from datos.gov.co (`TEZG_FX_SOURCE=datos-gov`) and needs no key.
 
 ## 4. Render: backend, database, scanner
 
@@ -74,7 +73,7 @@ Variables: `TEZG_CATALOG_SOURCE=scrydex`, `TEZG_CATALOG_SETS`, `SCRYDEX_API_KEY`
 1. In Render, choose **New → Blueprint** and select this repository. Render reads `render.yaml`.
 2. It then asks for each `sync: false` variable:
    - `BETTER_AUTH_URL`: the frontend's public origin (step 5), for example `https://tezg.vercel.app`. **It must not be the backend's own address**, or Better Auth refuses every sign-in with "Invalid origin".
-   - the R2, Resend and Scrydex values from steps 1–3.
+   - the R2 and Resend values from steps 1–2. TCGdex needs none.
 3. Render generates `BETTER_AUTH_SECRET`, `IP_HMAC_KEY` and `JOBS_SECRET`, links `DATABASE_URL` to `tezg-db` and links `CLAMAV_HOST` to `tezg-clamav`.
 4. On every deploy, the image migrates the database (`scripts/db-migrate.mjs`) and then starts the server. Render waits for `/api/health/ready` before it routes traffic.
 5. On its first start, `tezg-clamav` downloads its signature database, which takes a few minutes. Until clamd answers, a promotion out of quarantine fails and the upload can be retried; nothing reaches a readable bucket unscanned.
@@ -94,7 +93,7 @@ The service URL is `https://tezg-backend.onrender.com` if that name is free. If 
 ## 7. First data
 
 1. Create the first admin account. Sign up on the site, then promote that account from Render's database shell (*tezg-db → Connect → PSQL*): `UPDATE "User" SET "isAdmin" = true WHERE email = '<your email>';`
-2. As the admin, open `/admin/catalogo` and start a catalog load. It reads the sets in `TEZG_CATALOG_SETS` from Scrydex.
+2. As the admin, open `/admin/catalogo` and start a catalog load. It reads the Scarlet & Violet and Mega Evolution sets from TCGdex.
 3. Run `trm-fetch` once by hand: in GitHub, go to *Actions → jobs-tick → Run workflow* with the trigger `daily-morning`.
 
 ## Checking a deploy

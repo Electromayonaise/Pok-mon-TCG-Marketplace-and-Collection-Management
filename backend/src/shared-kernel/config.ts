@@ -11,6 +11,12 @@ import { z } from 'zod';
  */
 export const PG_POOL_MAX = { default: 2, min: 2, max: 50 } as const;
 
+/** A comma-separated list of ids: letters, digits, dots and hyphens ("sv03.5, me02.5, SV2a"). */
+const ID_LIST = /^\s*[A-Za-z0-9.-]+(?:\s*,\s*[A-Za-z0-9.-]+)*\s*$/;
+/** The card languages the catalog holds (decision log Impl-2 #53); the catalog module's CatalogLanguage. */
+const LANGUAGES = ['en', 'es', 'ja'] as const;
+const listOf = (value: string) => [...new Set(value.split(',').map((id) => id.trim()))];
+
 /** An optional variable left blank (`VAR=` in .env, or docker compose's `${VAR:-}`) counts as unset. */
 const blankIsUnset = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === '' ? undefined : v), schema.optional());
 
@@ -25,11 +31,18 @@ const Env = z.object({
   // The runtime pool's `max` (decision log Impl-2 #38): a whole number from 2 to 50, 2 when unset.
   TEZG_PG_POOL_MAX: z.string().regex(/^[0-9]+$/, 'must be a whole number').transform(Number)
     .pipe(z.number().int().min(PG_POOL_MAX.min).max(PG_POOL_MAX.max)).optional(),
-  // The real catalog feed and TRM sources (decision log Impl-2 #51; Scrydex #52). Unset: the ports stay unwired, or the
-  // dev adapters answer when TEZG_DEV_ADAPTERS=1. A set source wins over the dev adapter.
-  TEZG_CATALOG_SOURCE: blankIsUnset(z.enum(['pokemontcg', 'scrydex'])),
-  // Set ids, comma-separated ("sv3pt5,sv8"); required with any TEZG_CATALOG_SOURCE. Scrydex uses pokemontcg.io's ids.
-  TEZG_CATALOG_SETS: blankIsUnset(z.string().regex(/^\s*[a-z0-9]+(?:\s*,\s*[a-z0-9]+)*\s*$/, 'must be set ids, comma-separated')),
+  // The real catalog feed and TRM sources (decision log Impl-2 #51; Scrydex #52; TCGdex #53). Unset: the ports stay
+  // unwired, or the dev adapters answer when TEZG_DEV_ADAPTERS=1. A set source wins over the dev adapter.
+  TEZG_CATALOG_SOURCE: blankIsUnset(z.enum(['pokemontcg', 'scrydex', 'tcgdex'])),
+  // Set ids, comma-separated ("sv3pt5,sv8"); required with pokemontcg and scrydex (Scrydex uses pokemontcg.io's ids).
+  // With tcgdex, optional: only these TCGdex set ids ("sv03.5,SV2a"); unset reads every set of the series.
+  TEZG_CATALOG_SETS: blankIsUnset(z.string().regex(ID_LIST, 'must be set ids, comma-separated')),
+  // TCGdex: the international series read in English and Spanish (default "sv,me"), the Japanese ones (default "SV,M"),
+  // and the card languages read (default "en,es,ja").
+  TEZG_TCGDEX_SERIES: blankIsUnset(z.string().regex(ID_LIST, 'must be series ids, comma-separated')),
+  TEZG_TCGDEX_SERIES_JA: blankIsUnset(z.string().regex(ID_LIST, 'must be series ids, comma-separated')),
+  TEZG_TCGDEX_LANGUAGES: blankIsUnset(z.string().regex(ID_LIST, 'must be languages, comma-separated')
+    .refine((v) => listOf(v).every((l) => (LANGUAGES as readonly string[]).includes(l)), `must be some of ${LANGUAGES.join(', ')}`)),
   // Optional: raises pokemontcg.io's daily limit; sent as a header, never logged.
   POKEMONTCG_API_KEY: blankIsUnset(z.string()),
   // Scrydex's key and team id; both required with TEZG_CATALOG_SOURCE=scrydex. Sent as headers, never logged.
@@ -57,7 +70,7 @@ const Env = z.object({
   const need = (name: keyof typeof e, when: string) => {
     if (!e[name]) ctx.addIssue({ code: 'custom', path: [name], message: `is required with ${when}` });
   };
-  if (e.TEZG_CATALOG_SOURCE) need('TEZG_CATALOG_SETS', `TEZG_CATALOG_SOURCE=${e.TEZG_CATALOG_SOURCE}`);
+  if (e.TEZG_CATALOG_SOURCE && e.TEZG_CATALOG_SOURCE !== 'tcgdex') need('TEZG_CATALOG_SETS', `TEZG_CATALOG_SOURCE=${e.TEZG_CATALOG_SOURCE}`);
   if (e.TEZG_CATALOG_SOURCE === 'scrydex') {
     need('SCRYDEX_API_KEY', 'TEZG_CATALOG_SOURCE=scrydex');
     need('SCRYDEX_TEAM_ID', 'TEZG_CATALOG_SOURCE=scrydex');
@@ -78,6 +91,7 @@ export type AppConfig = Readonly<{
   catalogSource:
     | { kind: 'pokemontcg'; setIds: string[]; apiKey: string | null }
     | { kind: 'scrydex'; setIds: string[]; apiKey: string; teamId: string }
+    | { kind: 'tcgdex'; series: string[]; seriesJa: string[]; languages: (typeof LANGUAGES)[number][]; setIds: string[] | null }
     | null;
   /** The real TRM source (Impl-2 #51); null leaves the port to the dev adapter or unwired. */
   fxSource: { kind: 'datos-gov'; appToken: string | null } | null;
@@ -115,7 +129,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 
 function catalogSourceOf(e: z.infer<typeof Env>): AppConfig['catalogSource'] {
   if (!e.TEZG_CATALOG_SOURCE) return null;
-  const setIds = [...new Set(e.TEZG_CATALOG_SETS!.split(',').map((id) => id.trim()))];
+  if (e.TEZG_CATALOG_SOURCE === 'tcgdex') {
+    return {
+      kind: 'tcgdex',
+      series: listOf(e.TEZG_TCGDEX_SERIES ?? 'sv,me'),
+      seriesJa: listOf(e.TEZG_TCGDEX_SERIES_JA ?? 'SV,M'),
+      languages: listOf(e.TEZG_TCGDEX_LANGUAGES ?? 'en,es,ja') as (typeof LANGUAGES)[number][],
+      setIds: e.TEZG_CATALOG_SETS ? listOf(e.TEZG_CATALOG_SETS) : null,
+    };
+  }
+  const setIds = listOf(e.TEZG_CATALOG_SETS!);
   return e.TEZG_CATALOG_SOURCE === 'scrydex'
     ? { kind: 'scrydex', setIds, apiKey: e.SCRYDEX_API_KEY!, teamId: e.SCRYDEX_TEAM_ID! }
     : { kind: 'pokemontcg', setIds, apiKey: e.POKEMONTCG_API_KEY ?? null };

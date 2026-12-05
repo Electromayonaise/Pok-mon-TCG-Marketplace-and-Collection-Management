@@ -20,7 +20,7 @@ import { PROCEDURES } from '../../src/server/trpc/inputs.generated.js';
 import type { FxRateSource } from '../../src/shared-kernel/external.js';
 import { DAY, HOUR, MINUTE, VirtualClock } from '../clock.js';
 import { FixtureFeedSource, InMemoryObjectStorage, SimulatedScanner, type FeedFiles } from '../simulated/index.js';
-import { CARDS, feedRow, SETS } from './catalog.js';
+import { CARDS, externalKeyOf, feedRow, SETS } from './catalog.js';
 
 // ---------------------------------------------------------------- people
 
@@ -181,8 +181,8 @@ export async function seedDemo(pool: pg.Pool, now: number = Date.now()): Promise
       [fixedId(`demoacct${p.key}`), id, await hashPassword(p.password), t0]);
   }
   for (const s of SETS) {
-    await sql(`INSERT INTO "CatalogSet" (id, code, name, era, "releaseDate", "cardCount", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
-      [fixedId(`demoset${s.imageSet}`), s.code, s.name, s.era, s.releaseDate, s.cardCount, t0]);
+    await sql(`INSERT INTO "CatalogSet" (id, code, name, "nameEs", era, "releaseDate", "cardCount", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)`,
+      [fixedId(`demoset${s.tcgdex.replace(/[^0-9a-z]/g, '')}`), s.code, s.name, s.nameEs, s.era, s.releaseDate, s.cardCount, t0]);
   }
   const admin = as('admin');
 
@@ -203,9 +203,10 @@ export async function seedDemo(pool: pg.Pool, now: number = Date.now()): Promise
 
   await at(90, 1);
   await feedRun(90);
-  const entries = new Map((await sql<{ id: string; externalKey: string }>(`SELECT id, "externalKey" FROM "CatalogEntry"`)).map((r) => [r.externalKey.replace(/^demo-/, ''), r.id]));
+  const entries = new Map((await sql<{ id: string; externalKey: string }>(`SELECT id, "externalKey" FROM "CatalogEntry"`)).map((r) => [r.externalKey, r.id]));
   const card = (key: string) => {
-    const found = entries.get(key);
+    const demo = CARDS.find((c) => c.key === key);
+    const found = demo && entries.get(externalKeyOf(demo));
     if (!found) throw new Error(`demo seed: the feed did not create ${key}`);
     return found;
   };

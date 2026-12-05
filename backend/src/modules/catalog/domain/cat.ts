@@ -1,6 +1,9 @@
 // Core domain — CAT. Pure (AD-SYS-6).
 
 export type CatalogKind = 'card' | 'sealedProduct';
+/** The language a card is printed in (decision log Impl-2 #53); another language is another entry. */
+export type CatalogLanguage = 'en' | 'es' | 'ja';
+export const CATALOG_LANGUAGES: readonly CatalogLanguage[] = ['en', 'es', 'ja'];
 export type CopDerivation = 'sourceNative' | 'fxDerived';
 
 /** ADD-§8.2 defect kinds plus KindChanged (GAP-4, decision log #12). */
@@ -29,6 +32,10 @@ export interface FeedRowFields {
   style: string | null;
   artist: string | null;
   imageUrl: string | null;
+  /** Absent in a row: English (decision log Impl-2 #53). Insert-only. */
+  language: CatalogLanguage;
+  /** The rarity in the source's English wording ("Special illustration rare"). */
+  rarity: string | null;
 }
 
 /** A valid row's price, still in the source's units; the batch converts it once (AD-CAT-2 rule 1). */
@@ -37,6 +44,8 @@ export interface FeedRowPrice {
   cop: number | null;
   /** ISO instant; the row's own, else the batch's `now`. */
   observedAt: string;
+  /** The marketplace the price was read from ("tcgplayer"), when the row names one; else the run's source. */
+  source: string | null;
 }
 
 export type RowVerdict =
@@ -44,7 +53,10 @@ export type RowVerdict =
   | { ok: false; reason: Exclude<QuarantineReason, 'KindChanged'> };
 
 const REQUIRED = ['externalKey', 'setCode', 'number', 'name', 'kind', 'eraCode'] as const;
-const OPTIONAL = ['pokemon', 'colour', 'style', 'artist', 'imageUrl'] as const;
+const OPTIONAL = ['pokemon', 'colour', 'style', 'artist', 'imageUrl', 'rarity'] as const;
+/** The schema's CHECK on `rarity` and on a price source's length. */
+const MAX_RARITY = 60;
+const PRICE_SOURCE = /^[a-z][a-z0-9.-]{0,39}$/;
 /**
  * ADD-§8.1 rule 3: digits, optionally with a letter prefix or suffix, or a slash total ("025/165").
  * At most 9 digits per run, so the sort key fits `"numberSort" INT` (Epic 4 review).
@@ -84,6 +96,10 @@ export function validateRow(
   // A name outside 1–200 has no valid value: MissingRequiredField (decision log Impl-1 #29), never a refused insert.
   const name = text(raw.name)!;
   if ([...name].length > MAX_NAME) return { ok: false, reason: 'MissingRequiredField' };
+  const language = text(raw.language) ?? 'en';
+  if (!(CATALOG_LANGUAGES as readonly string[]).includes(language)) return { ok: false, reason: 'MissingRequiredField' };
+  const rarity = text(raw.rarity);
+  if (rarity !== null && [...rarity].length > MAX_RARITY) return { ok: false, reason: 'MissingRequiredField' };
   const setCode = text(raw.setCode)!;
   if (!context.knownSetCodes.has(setCode)) return { ok: false, reason: 'UnknownSet' };
   const number = text(raw.number)!;
@@ -93,16 +109,18 @@ export function validateRow(
   if (usdCents === undefined || cop === undefined) return { ok: false, reason: 'InvalidPrice' };
   const observedAt = observedAtOf(raw, context.now);
   if (observedAt === null) return { ok: false, reason: 'InvalidPrice' };
+  const priceSource = text(raw.priceSource);
+  if (priceSource !== null && !PRICE_SOURCE.test(priceSource)) return { ok: false, reason: 'InvalidPrice' };
   if (usdCents !== null && cop !== null) {
     const rate = context.copPerUsdCentavos(observedAt);
     if (rate !== null && Math.abs(copFromUsd(usdCents, rate) - cop) > 1) return { ok: false, reason: 'CurrencyPairInconsistent' };
   }
   const row: FeedRowFields = {
     externalKey: text(raw.externalKey)!, setCode, number, name, kind, eraCode: text(raw.eraCode)!,
-    pokemon: null, colour: null, style: null, artist: null, imageUrl: null,
+    pokemon: null, colour: null, style: null, artist: null, imageUrl: null, language: language as CatalogLanguage, rarity: null,
   };
   for (const field of OPTIONAL) row[field] = text(raw[field]);
-  return { ok: true, row, price: usdCents === null && cop === null ? null : { usdCents, cop, observedAt } };
+  return { ok: true, row, price: usdCents === null && cop === null ? null : { usdCents, cop, observedAt, source: priceSource } };
 }
 
 /**
@@ -163,8 +181,8 @@ export function parseTrm(valor: string): number | null {
   return centavos > 0n && centavos <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(centavos) : null;
 }
 
-/** The nine attributes CAT-2 Q1 may update; never `id`, `externalKey`, `kind` or `createdAt`. */
-export const UPSERT_ATTRIBUTES = ['setId', 'name', 'number', 'numberSort', 'pokemon', 'colour', 'style', 'artist', 'imageUrl'] as const;
+/** The ten attributes CAT-2 Q1 may update; never `id`, `externalKey`, `kind`, `language` or `createdAt`. */
+export const UPSERT_ATTRIBUTES = ['setId', 'name', 'number', 'numberSort', 'pokemon', 'colour', 'style', 'artist', 'imageUrl', 'rarity'] as const;
 
 /** Attribute names whose values differ between the stored entry and the row (AD-CAT-1 rule 3). */
 export function diffAttributes(stored: Record<string, unknown>, incoming: Record<string, unknown>): string[] {

@@ -46,6 +46,9 @@ services:
       # The real catalog feed and TRM (backend/.env.example; decision log Impl-2 #51). Blank leaves them unwired.
       TEZG_CATALOG_SOURCE: ${TEZG_CATALOG_SOURCE:-}
       TEZG_CATALOG_SETS: ${TEZG_CATALOG_SETS:-}
+      TEZG_TCGDEX_SERIES: ${TEZG_TCGDEX_SERIES:-}
+      TEZG_TCGDEX_SERIES_JA: ${TEZG_TCGDEX_SERIES_JA:-}
+      TEZG_TCGDEX_LANGUAGES: ${TEZG_TCGDEX_LANGUAGES:-}
       POKEMONTCG_API_KEY: ${POKEMONTCG_API_KEY:-}
       SCRYDEX_API_KEY: ${SCRYDEX_API_KEY:-}
       SCRYDEX_TEAM_ID: ${SCRYDEX_TEAM_ID:-}

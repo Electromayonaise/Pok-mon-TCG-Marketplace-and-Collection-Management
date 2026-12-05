@@ -52,7 +52,7 @@ describe('CatServiceV2.continueFeedRun — the lease (AD-CAT-1 rules 2–4)', ()
     const { w, cat } = setup(feed);
     expect(await continueRun(cat)).toEqual({ done: true, status: 'Failed', cursor: 0 });
     expect(await rows(db, 'FeedIngestionRun')).toMatchObject([{ status: 'Failed', endedAt: new Date(w.clock.iso()), leaseToken: null }]);
-    expect(await rows(db, 'audit_events', `action = 'catalog.feedRun.failed'`)).toMatchObject([{ data: { cursor: 0, cause: 'FeedUnavailable' } }]);
+    expect(await rows(db, 'audit_events', `action = 'catalog.feedRun.failed'`)).toMatchObject([{ data: { cursor: 0, cause: 'FeedUnavailable', detail: 'feed unavailable' } }]);
   });
 
   it('a missing feed adapter propagates as NotImplemented and leaves the run Running', async () => {

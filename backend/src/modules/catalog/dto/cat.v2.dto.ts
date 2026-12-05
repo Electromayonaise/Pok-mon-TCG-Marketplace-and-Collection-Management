@@ -1,7 +1,7 @@
 import type { Cop, CuidId, IsoDate, IsoInstant } from '../../../shared-kernel/types.js';
 import type { ExplanationDTO } from '../../../shared-kernel/explanation.js';
 import type { BreakerState } from '../domain/breaker.js';
-import type { CatalogKind, CopDerivation } from '../domain/cat.js';
+import type { CatalogKind, CatalogLanguage, CopDerivation } from '../domain/cat.js';
 
 // Solu-2 DTOs — CAT (contracts.md §3, §15).
 
@@ -22,6 +22,10 @@ export interface ValidFeedRow {
   style: string | null;
   artist: string | null;
   imageUrl: string | null;
+  /** The language the card is printed in; absent means English (decision log Impl-2 #53). Insert-only. */
+  language?: CatalogLanguage;
+  /** The rarity in the source's English wording ("Special illustration rare"); absent means none. */
+  rarity?: string | null;
 }
 export interface UpsertCatalogEntryRequest { row: ValidFeedRow; runId: CuidId; rowNumber: number }
 export interface UpsertCatalogEntryResponse {
@@ -67,7 +71,10 @@ export interface CatalogFilters {
   style?: string;
   artist?: string;
   kind?: CatalogKind;
+  /** A prefix of the card's name or of its Pokémon's English name. */
   nameQuery?: string;
+  /** Only cards printed in this language (decision log Impl-2 #53). */
+  language?: CatalogLanguage;
 }
 export interface CatalogEntryDTO {
   catalogEntryId: CuidId;
@@ -75,6 +82,8 @@ export interface CatalogEntryDTO {
   /** The set's code and display name ("SV3.5", "Escarlata y Púrpura—151"), so a client can name the set (decision log Impl-2 #45). Always present on reads; optional so the contract stays additive. */
   setCode?: string;
   setName?: string;
+  /** The set's Spanish name, when the source has one (decision log Impl-2 #53); `setName` is the English one. */
+  setNameEs?: string | null;
   kind: CatalogKind;
   name: string;
   number: string;
@@ -83,6 +92,10 @@ export interface CatalogEntryDTO {
   style: string | null;
   artist: string | null;
   imageUrl: string | null;
+  /** The language the card is printed in (decision log Impl-2 #53). Always present on reads. */
+  language?: CatalogLanguage;
+  /** The rarity in the source's English wording; null when unknown. Always present on reads. */
+  rarity?: string | null;
 }
 export interface BrowseCatalogRequest {
   filters: CatalogFilters;
@@ -142,7 +155,7 @@ export interface GetReferencePricesAsOfResponse { prices: { catalogEntryId: Cuid
 export interface GetPriceHistoryRequest { catalogEntryIds: CuidId[]; from: IsoInstant; to: IsoInstant }
 export interface GetPriceHistoryResponse { series: { catalogEntryId: CuidId; observations: ObservedPriceDTO[] }[] }
 export interface GetSetSummariesRequest { setIds: CuidId[] }
-export interface GetSetSummariesResponse { sets: { setId: CuidId; name: string; cardEntryCount: number }[] }
+export interface GetSetSummariesResponse { sets: { setId: CuidId; name: string; nameEs?: string | null; cardEntryCount: number }[] }
 
 // Read models found by the UI-state check (contracts.md §15.12)
 export interface ListFeedRunsRequest { actorId: CuidId; cursor: string | null }

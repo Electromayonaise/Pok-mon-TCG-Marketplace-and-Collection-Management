@@ -3,43 +3,49 @@
   "sets": [
     {
       "code": "SV1",
-      "name": "Escarlata y Púrpura",
+      "name": "Scarlet & Violet",
+      "nameEs": "Escarlata y Púrpura",
       "era": "SV",
       "releaseDate": "2023-03-31",
       "cardCount": 258
     },
     {
       "code": "SV2",
-      "name": "Evoluciones en Paldea",
+      "name": "Paldea Evolved",
+      "nameEs": "Evoluciones en Paldea",
       "era": "SV",
       "releaseDate": "2023-06-09",
       "cardCount": 279
     },
     {
       "code": "SV3.5",
-      "name": "Escarlata y Púrpura—151",
+      "name": "151",
+      "nameEs": "151",
       "era": "SV",
       "releaseDate": "2023-09-22",
       "cardCount": 207
     },
     {
       "code": "SV8",
-      "name": "Chispas Fulgurantes",
+      "name": "Surging Sparks",
+      "nameEs": "Chispas Fulgurantes",
       "era": "SV",
       "releaseDate": "2024-11-08",
       "cardCount": 252
     },
     {
       "code": "SWSH12.5",
-      "name": "Cenit Supremo",
+      "name": "Crown Zenith",
+      "nameEs": "Cenit Supremo",
       "era": "SWSH",
       "releaseDate": "2023-01-20",
-      "cardCount": 230
+      "cardCount": 160
     }
   ],
   "rows": [
     {
-      "externalKey": "demo-bulbasaur151",
+      "externalKey": "tcgdex-en-sv03.5-001",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "001",
       "name": "Bulbasaur",
@@ -48,12 +54,14 @@
       "pokemon": "Bulbasaur",
       "colour": "green",
       "style": "regular",
+      "rarity": "Common",
       "artist": "Yuu Nishida",
-      "imageUrl": "https://images.pokemontcg.io/sv3pt5/1_hires.png",
-      "usdCents": 37
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv03.5/001/high.webp",
+      "usdCents": 20
     },
     {
-      "externalKey": "demo-venusaurex151",
+      "externalKey": "tcgdex-en-sv03.5-003",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "003",
       "name": "Venusaur ex",
@@ -62,12 +70,14 @@
       "pokemon": "Venusaur",
       "colour": "green",
       "style": "holo",
-      "artist": "PLANETA Mochizuki",
-      "imageUrl": "https://images.pokemontcg.io/sv3pt5/3_hires.png",
-      "usdCents": 413
+      "rarity": "Double rare",
+      "artist": "5ban Graphics",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv03.5/003/high.webp",
+      "usdCents": 107
     },
     {
-      "externalKey": "demo-charmander151",
+      "externalKey": "tcgdex-en-sv03.5-004",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "004",
       "name": "Charmander",
@@ -76,12 +86,14 @@
       "pokemon": "Charmander",
       "colour": "red",
       "style": "regular",
-      "artist": "Mitsuhiro Arita",
-      "imageUrl": "https://images.pokemontcg.io/sv3pt5/4_hires.png",
-      "usdCents": 64
+      "rarity": "Common",
+      "artist": "GIDORA",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv03.5/004/high.webp",
+      "usdCents": 20
     },
     {
-      "externalKey": "demo-charizardex151",
+      "externalKey": "tcgdex-en-sv03.5-006",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "006",
       "name": "Charizard ex",
@@ -90,12 +102,14 @@
       "pokemon": "Charizard",
       "colour": "red",
       "style": "holo",
+      "rarity": "Double rare",
       "artist": "PLANETA Mochizuki",
-      "imageUrl": "https://images.pokemontcg.io/sv3pt5/6_hires.png",
-      "usdCents": 1416
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv03.5/006/high.webp",
+      "usdCents": 823
     },
     {
-      "externalKey": "demo-squirtle151",
+      "externalKey": "tcgdex-en-sv03.5-007",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "007",
       "name": "Squirtle",
@@ -104,12 +118,14 @@
       "pokemon": "Squirtle",
       "colour": "blue",
       "style": "regular",
-      "artist": "Kouki Saitou",
-      "imageUrl": "https://images.pokemontcg.io/sv3pt5/7_hires.png",
-      "usdCents": 46
+      "rarity": "Common",
+      "artist": "kantaro",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv03.5/007/high.webp",
+      "usdCents": 28
     },
     {
-      "externalKey": "demo-blastoiseex151",
+      "externalKey": "tcgdex-en-sv03.5-009",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "009",
       "name": "Blastoise ex",
@@ -118,12 +134,14 @@
       "pokemon": "Blastoise",
       "colour": "blue",
       "style": "holo",
-      "artist": "PLANETA Mochizuki",
-      "imageUrl": "https://images.pokemontcg.io/sv3pt5/9_hires.png",
-      "usdCents": 540
+      "rarity": "Double rare",
+      "artist": "PLANETA Yamashita",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv03.5/009/high.webp",
+      "usdCents": 231
     },
     {
-      "externalKey": "demo-pikachu151",
+      "externalKey": "tcgdex-en-sv03.5-025",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "025",
       "name": "Pikachu",
@@ -132,12 +150,14 @@
       "pokemon": "Pikachu",
       "colour": "yellow",
       "style": "regular",
-      "artist": "Atsuko Nishida",
-      "imageUrl": "https://images.pokemontcg.io/sv3pt5/25_hires.png",
-      "usdCents": 92
+      "rarity": "Common",
+      "artist": "Naoyo Kimura",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv03.5/025/high.webp",
+      "usdCents": 28
     },
     {
-      "externalKey": "demo-mewex151",
+      "externalKey": "tcgdex-en-sv03.5-151",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "151",
       "name": "Mew ex",
@@ -146,12 +166,14 @@
       "pokemon": "Mew",
       "colour": "purple",
       "style": "holo",
-      "artist": "PLANETA Mochizuki",
-      "imageUrl": "https://images.pokemontcg.io/sv3pt5/151_hires.png",
-      "usdCents": 579
+      "rarity": "Double rare",
+      "artist": "aky CG Works",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv03.5/151/high.webp",
+      "usdCents": 663
     },
     {
-      "externalKey": "demo-charizardsir151",
+      "externalKey": "tcgdex-en-sv03.5-199",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "199",
       "name": "Charizard ex",
@@ -160,12 +182,14 @@
       "pokemon": "Charizard",
       "colour": "red",
       "style": "special illustration rare",
-      "artist": "Mitsuhiro Arita",
-      "imageUrl": "https://images.pokemontcg.io/sv3pt5/199_hires.png",
-      "usdCents": 13705
+      "rarity": "Special illustration rare",
+      "artist": "miki kudo",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv03.5/199/high.webp",
+      "usdCents": 28599
     },
     {
-      "externalKey": "demo-mewgold151",
+      "externalKey": "tcgdex-en-sv03.5-205",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "205",
       "name": "Mew ex",
@@ -174,12 +198,14 @@
       "pokemon": "Mew",
       "colour": "purple",
       "style": "hyper rare",
-      "artist": "PLANETA Mochizuki",
-      "imageUrl": "https://images.pokemontcg.io/sv3pt5/205_hires.png",
-      "usdCents": 4123
+      "rarity": "Hyper rare",
+      "artist": "aky CG Works",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv03.5/205/high.webp",
+      "usdCents": 2588
     },
     {
-      "externalKey": "demo-magikarpir",
+      "externalKey": "tcgdex-en-sv02-203",
+      "language": "en",
       "setCode": "SV2",
       "number": "203",
       "name": "Magikarp",
@@ -188,12 +214,14 @@
       "pokemon": "Magikarp",
       "colour": "blue",
       "style": "illustration rare",
-      "artist": "Mizue",
-      "imageUrl": "https://images.pokemontcg.io/sv2/203_hires.png",
-      "usdCents": 7883
+      "rarity": "Illustration rare",
+      "artist": "Shinji Kanda",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv02/203/high.webp",
+      "usdCents": 28755
     },
     {
-      "externalKey": "demo-miraidonex",
+      "externalKey": "tcgdex-en-sv01-081",
+      "language": "en",
       "setCode": "SV1",
       "number": "081",
       "name": "Miraidon ex",
@@ -202,12 +230,14 @@
       "pokemon": "Miraidon",
       "colour": "yellow",
       "style": "holo",
-      "artist": "PLANETA Mochizuki",
-      "imageUrl": "https://images.pokemontcg.io/sv1/81_hires.png",
-      "usdCents": 258
+      "rarity": "Double rare",
+      "artist": "5ban Graphics",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv01/081/high.webp",
+      "usdCents": 55
     },
     {
-      "externalKey": "demo-koraidonex",
+      "externalKey": "tcgdex-en-sv01-125",
+      "language": "en",
       "setCode": "SV1",
       "number": "125",
       "name": "Koraidon ex",
@@ -216,12 +246,14 @@
       "pokemon": "Koraidon",
       "colour": "red",
       "style": "holo",
-      "artist": "PLANETA Mochizuki",
-      "imageUrl": "https://images.pokemontcg.io/sv1/125_hires.png",
-      "usdCents": 253
+      "rarity": "Double rare",
+      "artist": "aky CG Works",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv01/125/high.webp",
+      "usdCents": 60
     },
     {
-      "externalKey": "demo-pikachuexss",
+      "externalKey": "tcgdex-en-sv08-057",
+      "language": "en",
       "setCode": "SV8",
       "number": "057",
       "name": "Pikachu ex",
@@ -230,12 +262,14 @@
       "pokemon": "Pikachu",
       "colour": "yellow",
       "style": "holo",
-      "artist": "PLANETA Mochizuki",
-      "imageUrl": "https://images.pokemontcg.io/sv8/57_hires.png",
-      "usdCents": 1150
+      "rarity": "Double rare",
+      "artist": "aky CG Works",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv08/057/high.webp",
+      "usdCents": 529
     },
     {
-      "externalKey": "demo-pikachusirss",
+      "externalKey": "tcgdex-en-sv08-238",
+      "language": "en",
       "setCode": "SV8",
       "number": "238",
       "name": "Pikachu ex",
@@ -244,12 +278,14 @@
       "pokemon": "Pikachu",
       "colour": "yellow",
       "style": "special illustration rare",
-      "artist": "Ryota Murayama",
-      "imageUrl": "https://images.pokemontcg.io/sv8/238_hires.png",
-      "usdCents": 30377
+      "rarity": "Special illustration rare",
+      "artist": "GIDORA",
+      "imageUrl": "https://assets.tcgdex.net/en/sv/sv08/238/high.webp",
+      "usdCents": 20303
     },
     {
-      "externalKey": "demo-pikachucz",
+      "externalKey": "tcgdex-en-swsh12.5-160",
+      "language": "en",
       "setCode": "SWSH12.5",
       "number": "160",
       "name": "Pikachu",
@@ -258,12 +294,14 @@
       "pokemon": "Pikachu",
       "colour": "yellow",
       "style": "secret rare",
-      "artist": "Kouki Saitou",
-      "imageUrl": "https://images.pokemontcg.io/swsh12pt5/160_hires.png",
+      "rarity": "Secret Rare",
+      "artist": "You Iribi",
+      "imageUrl": "https://assets.tcgdex.net/en/swsh/swsh12.5/160/high.webp",
       "usdCents": 4409
     },
     {
       "externalKey": "demo-etb151",
+      "language": "en",
       "setCode": "SV3.5",
       "number": "ETB1",
       "name": "Caja de Entrenador Élite 151",
@@ -272,12 +310,14 @@
       "pokemon": null,
       "colour": null,
       "style": null,
+      "rarity": null,
       "artist": null,
       "imageUrl": null,
       "usdCents": 10937
     },
     {
       "externalKey": "demo-boxss",
+      "language": "en",
       "setCode": "SV8",
       "number": "BB1",
       "name": "Caja de sobres Chispas Fulgurantes",
@@ -286,6 +326,7 @@
       "pokemon": null,
       "colour": null,
       "style": null,
+      "rarity": null,
       "artist": null,
       "imageUrl": null,
       "usdCents": 17824

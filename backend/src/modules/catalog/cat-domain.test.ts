@@ -65,7 +65,7 @@ describe('numberSort, bogotaDate, diffAttributes', () => {
     expect([bogotaDate('2026-10-01T04:59:59.000Z'), bogotaDate('2026-10-01T05:00:00.000Z')]).toEqual(['2026-09-30', '2026-10-01']);
   });
 
-  it('names only the nine updatable attributes that differ', () => {
+  it('names only the ten updatable attributes that differ', () => {
     expect(diffAttributes({ name: 'Pikachu', artist: null, kind: 'card' }, { name: 'Pikachu ex', artist: undefined, kind: 'sealedProduct' })).toEqual(['name']);
   });
 });

@@ -48,7 +48,7 @@ const SOURCE_NAME = 'pokemontcg.io';
 /** The TCGplayer variant read first: the one a plain listing of the card most likely is. */
 const VARIANTS = ['holofoil', 'normal', 'reverseHolofoil', '1stEditionHolofoil', 'unlimitedHolofoil', '1stEditionNormal', 'unlimitedNormal'];
 /** The energy type a card prints, as the catalog's colour filter names it. */
-const COLOURS: Record<string, string> = {
+export const COLOURS: Readonly<Record<string, string>> = {
   Grass: 'green', Fire: 'red', Water: 'blue', Lightning: 'yellow', Psychic: 'purple', Fighting: 'brown',
   Darkness: 'black', Metal: 'grey', Fairy: 'pink', Colorless: 'white', Dragon: 'gold',
 };

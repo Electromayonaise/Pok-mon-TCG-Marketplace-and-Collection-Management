@@ -3,7 +3,8 @@ import { z } from 'zod';
 
 const Subscriber = z.enum(['commission', 'listings', 'collections']);
 const CatalogKind = z.enum(['card', 'sealedProduct']);
-const CatalogFilters = z.strictObject({ setIds: z.array(z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$"))).optional(), pokemon: z.string().optional(), colour: z.string().optional(), style: z.string().optional(), artist: z.string().optional(), kind: CatalogKind.optional(), nameQuery: z.string().optional() });
+const CatalogLanguage = z.enum(['en', 'es', 'ja']);
+const CatalogFilters = z.strictObject({ setIds: z.array(z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$"))).optional(), pokemon: z.string().optional(), colour: z.string().optional(), style: z.string().optional(), artist: z.string().optional(), kind: CatalogKind.optional(), nameQuery: z.string().optional(), language: CatalogLanguage.optional() });
 const BinderSortKey = z.enum(['setNumber', 'name', 'acquiredAt', 'acquiredPriceCop', 'manual']);
 const CommissionTrigger = z.enum(['businessConfirmed', 'buyerClosed']);
 const SearchArea = z.strictObject({ lat: z.number(), lng: z.number(), radiusKm: z.number() });

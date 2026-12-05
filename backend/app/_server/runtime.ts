@@ -7,6 +7,7 @@ import { createAuth, type Auth } from '../../src/server/auth.js';
 import { DatosGovTrm } from '../../src/modules/catalog/infra/datos-gov-trm.js';
 import { PokemonTcgFeed } from '../../src/modules/catalog/infra/pokemontcg.js';
 import { ScrydexFeed } from '../../src/modules/catalog/infra/scrydex.js';
+import { TcgdexFeed } from '../../src/modules/catalog/infra/tcgdex.js';
 import { ClamAvScanner } from '../../src/server/adapters/clamav.js';
 import { ResendEmailSender } from '../../src/server/adapters/resend-email.js';
 import { S3ObjectStorage } from '../../src/server/adapters/s3-storage.js';
@@ -47,15 +48,17 @@ function appAuth(): Auth {
 }
 
 /**
- * The real adapters, when configured: the catalog feed (pokemontcg.io or Scrydex) and TRM source (decision log Impl-2
- * #51), and object storage on R2, the clamd scanner (#52). Each one set wins over its dev adapter; unset, the dev
+ * The real adapters, when configured: the catalog feed (TCGdex #53, pokemontcg.io or Scrydex) and TRM source (decision
+ * log Impl-2 #51), and object storage on R2, the clamd scanner (#52). Each one set wins over its dev adapter; unset, the dev
  * adapter (TEZG_DEV_ADAPTERS=1) or nothing binds the port.
  */
 function realSources(): { feed?: CatalogFeedSource; fx?: FxRateSource; storage?: ObjectStorage; scanner?: MalwareScanner } {
   const { catalogSource: c, fxSource, storage: s, scanner } = loadConfig();
-  const feed = c?.kind === 'scrydex'
-    ? new ScrydexFeed({ expansionIds: c.setIds, apiKey: c.apiKey, teamId: c.teamId })
-    : c ? new PokemonTcgFeed({ setIds: c.setIds, apiKey: c.apiKey }) : null;
+  const feed = c?.kind === 'tcgdex'
+    ? new TcgdexFeed({ series: c.series, seriesJa: c.seriesJa, languages: c.languages, setIds: c.setIds, now: () => systemClock.now().getTime() })
+    : c?.kind === 'scrydex'
+      ? new ScrydexFeed({ expansionIds: c.setIds, apiKey: c.apiKey, teamId: c.teamId })
+      : c ? new PokemonTcgFeed({ setIds: c.setIds, apiKey: c.apiKey }) : null;
   return {
     ...(feed ? { feed } : {}),
     ...(fxSource ? { fx: new DatosGovTrm({ appToken: fxSource.appToken }) } : {}),

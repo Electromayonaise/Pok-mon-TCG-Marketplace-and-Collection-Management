@@ -51,7 +51,7 @@ export interface BatchCounts {
   deferredNoFx: number;
 }
 
-/** CAT-2 Q1: one `"CatalogEntry"` row's identity and the nine updatable attributes. */
+/** CAT-2 Q1: one `"CatalogEntry"` row's identity and the ten updatable attributes. */
 export interface StoredEntry {
   id: CuidId;
   kind: CatalogKind;
@@ -64,6 +64,7 @@ export interface StoredEntry {
   style: string | null;
   artist: string | null;
   imageUrl: string | null;
+  rarity: string | null;
 }
 
 export interface QuarantineRow {
@@ -170,7 +171,7 @@ export interface CatRepository {
   /** P-CAT.history: per entry, the observations in `[from, to]` plus the last one before `from`, by `("observedAt", source, id)`. */
   priceHistory(tx: Tx, ids: CuidId[], from: IsoInstant, to: IsoInstant): Promise<Map<CuidId, ObservedPriceDTO[]>>;
   /** P-CAT.sets: name and `kind = 'card'` count of the sets of `setIds` that exist. */
-  setSummaries(tx: Tx, setIds: CuidId[]): Promise<{ setId: CuidId; name: string; cardEntryCount: number }[]>;
+  setSummaries(tx: Tx, setIds: CuidId[]): Promise<{ setId: CuidId; name: string; nameEs: string | null; cardEntryCount: number }[]>;
   /** AD-CAT-2: `ON CONFLICT DO NOTHING` on `reference_price_once`. */
   insertObservation(tx: Tx, row: ObservationRow, now: IsoInstant): Promise<void>;
   /**

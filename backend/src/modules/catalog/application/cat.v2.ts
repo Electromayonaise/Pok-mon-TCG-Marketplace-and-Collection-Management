@@ -198,7 +198,7 @@ export class CatServiceV2 implements CatV2UseCases {
       source = opened.sourceName;
       sets = opened.sets ?? [];
     } catch (error) {
-      return this.failRun(input, token, cursor, sourceFailure(error));
+      return this.failRun(input, token, cursor, error);
     }
     if (sets.length > 0) {
       const kept = await transactions.run(async (tx) => {
@@ -214,7 +214,7 @@ export class CatServiceV2 implements CatV2UseCases {
       try {
         batch = await feed.readRows(cursor, BATCH_ROWS);
       } catch (error) {
-        return this.failRun(input, token, cursor, sourceFailure(error));
+        return this.failRun(input, token, cursor, error);
       }
       // A source with nothing more yet but not done: hand the run back instead of spinning on empty batches.
       if (batch.rows.length === 0 && !batch.done) {
@@ -266,15 +266,20 @@ export class CatServiceV2 implements CatV2UseCases {
     return { done: run.status !== 'Running', status: run.status, cursor: run.cursor };
   }
 
-  /** AD-CAT-1 rule 7: a source error fails the run under the token check, recording the error's code. */
-  private async failRun(input: ContinueFeedRunRequest, token: string, cursor: number, cause: string): Promise<ContinueFeedRunResponse> {
+  /**
+   * AD-CAT-1 rule 7: a source error fails the run under the token check, recording the error's code and, as `detail`,
+   * its message (the adapter's status and path, never a key), so a failed load can be diagnosed (decision log Impl-2 #53).
+   */
+  private async failRun(input: ContinueFeedRunRequest, token: string, cursor: number, error: unknown): Promise<ContinueFeedRunResponse> {
     const { repo, transactions, clock, audit } = this.deps;
+    const cause = sourceFailure(error);
+    const detail = error instanceof Error ? error.message.slice(0, 300) : null;
     const failed = await transactions.run(async (tx) => {
       const now = clock.now().toISOString();
       if (!(await repo.failRun(tx, input.runId, token, now))) return false;
       await audit.record(tx, {
         actorId: input.actorId, actorKind: 'admin', module: 'catalog', action: 'catalog.feedRun.failed',
-        aggregateType: 'FeedIngestionRun', aggregateId: input.runId, decisionCode: null, data: { cursor, cause }, at: now,
+        aggregateType: 'FeedIngestionRun', aggregateId: input.runId, decisionCode: null, data: { cursor, cause, detail }, at: now,
       });
       return true;
     });
@@ -311,7 +316,7 @@ export class CatServiceV2 implements CatV2UseCases {
       if (result.outcome === 'quarantinedKindChanged') counts.quarantined++;
       else counts[result.outcome]++;
       if (verdict.price !== null && result.outcome !== 'quarantinedKindChanged') {
-        if (!(await this.storePrice(tx, result.catalogEntryId, verdict.price, source, runId, now, rateAt))) counts.deferredNoFx++;
+        if (!(await this.storePrice(tx, result.catalogEntryId, verdict.price, verdict.price.source ?? source, runId, now, rateAt))) counts.deferredNoFx++;
       }
     }
     return counts;
@@ -361,7 +366,7 @@ export class CatServiceV2 implements CatV2UseCases {
     if (written === null) return { catalogEntryId: stored!.id, outcome: 'unchanged', changedFields: [] };
     if (written.inserted) return { catalogEntryId: written.id, outcome: 'created', changedFields: [] };
     const { id: _id, kind: _kind, ...before } = stored!;
-    const after = { setId, name: row.name, number: row.number, numberSort: sort, pokemon: row.pokemon, colour: row.colour, style: row.style, artist: row.artist, imageUrl: row.imageUrl };
+    const after = { setId, name: row.name, number: row.number, numberSort: sort, pokemon: row.pokemon, colour: row.colour, style: row.style, artist: row.artist, imageUrl: row.imageUrl, rarity: row.rarity ?? null };
     const changedFields = diffAttributes(before, after);
     await repo.insertRevision(tx, { id: ids.next(), catalogEntryId: written.id, runId, changedFields, before, after }, now);
     return { catalogEntryId: written.id, outcome: 'updated', changedFields };

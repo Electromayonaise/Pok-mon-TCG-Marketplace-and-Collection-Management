@@ -374,7 +374,8 @@
 - **What the fixes found:** the earlier Story 2.6 deferral was wrong. It said a production sign-up "fails as NotImplemented (500)", but with the guard disabled the new test got **200**: Better Auth swallowed the email error and committed an account that can never be verified. That was worse than a visible error, and is corrected here.
 - **Fix choices (agent defaults):**
   - **F1:** `app/ingresar/destination.ts` resolves `siguiente` against the origin and keeps same-origin paths only. It also refuses whitespace, control characters and any value not starting with `/`. Unit tests cover `	`, `
-`, ``, `//`, `/\`, `javascript:` and good paths.
+`, `
+`, `//`, `/\`, `javascript:` and good paths.
   - **F2:** `createAuth` exposes `emailWired`, and the guard throws `NotImplementedError` before reading the body. `[S-FR-IDN-7.signup.unwired]` proves no `User`, `Account` or throttle row and a 500 `Unexpected` body; it fails without the fix.
   - **F3:** the inbox read runs in `REPEATABLE READ` read-only.
   - **F4:** `client.release(error)` on a failed `COMMIT`; the runner logs `job.lock.releaseFailed` with only the error code and keeps the run's outcome.
@@ -1082,3 +1083,44 @@
 - **Evidence:** `scrydex.test.ts` (5 tests), `s3-storage.test.ts` (6 tests; the signature is checked against AWS's published SigV4 vector), `clamav.test.ts` (5 tests), `resend-email.test.ts` (3 tests), and new cases in `config.test.ts`.
 - **Artifact changed:** `catalog/infra/scrydex.ts` and its test (new), `catalog/infra/pokemontcg.ts`, `server/adapters/` (new: `s3-storage.ts`, `clamav.ts`, `resend-email.ts` and their tests), `shared-kernel/config.ts`, `shared-kernel/config.test.ts`, `app/_server/runtime.ts`, `package.json`, `package-lock.json`, `docs/DEPLOY.md` (new), `assets/brand/` (new), `assets/logo/` and `assets/fonts/` (deleted), `README.md`, `backend/README.md`, `.env.example`, `backend/.env.example`, `docker-compose.yml`, `render.yaml` (new); in tezg-frontend, `vercel.json` (new) and `README.md`.
 - **Decided by:** Martín, on behalf of both.
+
+### 53. TCGdex catalog: every Scarlet & Violet and Mega Evolution card in English, Spanish and Japanese, each language its own entry; production drops the paid price source (feature)
+
+- **Phase:** implementation, after #52. The pair asked for every SV and Mega Evolution set, prices that are right for the card's language, and set names in English apart from the page's language, without paying for an external service. pokemontcg.io answered 502 during the work and its prices are stale (#51); Scrydex is paid (#52).
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **`TcgdexFeed`** (`catalog/infra/tcgdex.ts`) is the third feed adapter behind the same port. TCGdex (https://tcgdex.dev) is free and needs no key.
+    - The plan lists the international series (`sv,me`) and the Japanese ones (`SV,M`). For each international set, the run reads the English cards and then the Spanish ones; the Japanese sets come after. Cards are sorted by number within a set, and the plan is cached for 30 minutes so `continue` steps agree.
+    - Each row's key is `tcgdex-<language>-<card id>`, so one printing in another language is another entry.
+    - Set codes follow the existing ones: `sv03.5` becomes `SV3.5`, and a Japanese set gets a prefix (`JA-SV2A`).
+    - Card records are fetched six at a time and cached. A Spanish row reuses the English record for its attributes.
+    - It uses the same retry rules and `FeedRateLimited`, `FeedUnavailable` and `FeedUnknownSet` codes as the other adapters.
+  - **Language is part of the entry, never a translation of it.** Migration `004_catalog_language.sql` adds:
+    - `CatalogEntry.language` (`en`/`es`/`ja`): set at insert, never changed by an upsert;
+    - `CatalogEntry.rarity`: TCGdex's English rarity, so the client can choose the card's finish and translate its name;
+    - `CatalogSet.nameEs`: a set's Spanish name beside its English one;
+    - an index for the language filter and one for the Pokémon name search.
+
+    The catalog filters accept `language`. A name search also matches the Pokémon, which is written in English for every language, so "charizard" finds リザードンex.
+  - **Pokémon name:** the species name comes from the National Pokédex number (`infra/pokedex.ts`, 1,025 names), not from the printed name. One filter therefore works for Mega, ex and Japanese cards alike.
+  - **Prices:** English cards carry TCGplayer's market price, or its mid price when there is no market price. Variants are tried in the order holofoil, normal, reverse holofoil, and the observation date is TCGplayer's. A row may now name its own price source (`priceSource`).
+  - **Spanish and Japanese entries carry no price for now.** TCGdex's Spanish endpoint returns the same TCGplayer and Cardmarket numbers as the English one, so storing them as a Spanish price would be wrong.
+  - **Demo seed:** cards use TCGdex keys, rarities, artists and images (`assets.tcgdex.net`). Sets have English names plus `nameEs`, and `assets/dev/catalog-feed.json` is regenerated. A real TCGdex load therefore updates the demo's cards instead of adding a second Charizard beside them. Sealed products keep `demo-` keys. Demo set ids drop the dot of the TCGdex id (`sv03.5` → `demosetsv035…`), since the id check allows only lowercase letters and digits. Each card's 90-day base price is set so the last point lands near the TCGplayer price TCGdex served on 2026-12-04. A real load over the demo database then continues each history instead of jumping (the 151 Charizard ex SIR had sat at USD 137 against a real USD 293).
+  - **TCGdex's short 503 spells:** after two full development loads, three more failed partway, at rows 2,500, 6,500 and 3,500. To find out why:
+    - a failed run's audit now records the error message as `detail` beside the code;
+    - an unreachable TCGdex names the path and the kind of error.
+
+    The cause was `TCGdex answered 503 for /en/cards/sv05-030`, a 503 that lasted longer than the 1 s and 3 s retries. The adapter now retries after 1, 3, 8 and 20 s, which is 32 s at most and stays inside the 90 s lease, and keeps 4 requests in flight instead of 6. A run that still fails can be started again: every write is an upsert.
+  - **Configuration:**
+    - `TEZG_CATALOG_SOURCE=tcgdex`, narrowed by `TEZG_TCGDEX_SERIES`, `TEZG_TCGDEX_SERIES_JA`, `TEZG_TCGDEX_LANGUAGES` and the optional `TEZG_CATALOG_SETS`;
+    - `render.yaml` and `docs/DEPLOY.md` switch production from Scrydex to TCGdex, which takes about USD 29 a month off the bill;
+    - Scrydex remains as an alternative source.
+- **Known limit, recommended follow-up:**
+  - Prices for Spanish and Japanese cards (Phase 1b): Cardmarket's EUR prices, converted with the ECB rate and the TRM. Comparing several platforms side by side needs a source that allows it; PriceCharting refused automated access, and it is not worked around.
+  - The first full load covers 16,099 printings (5,141 English, 5,063 Spanish, 5,865 Japanese; 31, 29 and 43 sets) and took about 5 minutes over several `continue` steps in development. Later loads rewrite only what changed. The admin still starts each load: a daily catalog job in `jobs-tick` is the follow-up.
+  - Card images are linked from TCGdex's CDN and not copied. TCGdex's terms should be read before launch.
+  - In Japanese sets, Spanish names are null, and so are prices.
+- **Agent default:** the English rarity is stored for every language, rather than each language's own rarity, so one mapping drives the finish and the client's wording.
+- **Evidence:** `tcgdex.test.ts` (10 tests against a fake TCGdex: codes, species names, price order, run order, batching, caching and its TTL, filters, missing records, retries), new cases in `cat-domain.test.ts` and `config.test.ts`, migration 004 applied by the unit-test template database, `npm run test:ci`, `npm run seed:demo`, and a real load in development over the demo database. That load was checked in Postgres and through `catalog.browse`: no duplicate sets, only the two sealed products left with `demo-` keys, the `language` filter returning each language, and a search for "charizard" finding the Japanese リザードンex.
+- **Artifact changed:** `catalog/infra/tcgdex.ts`, `tcgdex.test.ts`, `pokedex.ts` (new); `catalog/domain/cat.ts`, `dto/cat.v2.dto.ts`, `ports/cat.v2.ts`, `application/cat.v2.ts`, `application/cat.v2-feed.test.ts`, `infra/pg.ts`, `infra/pokemontcg.ts`, `cat-domain.test.ts`; `shared-kernel/config.ts`, `config.test.ts`, `external.ts`; `app/_server/runtime.ts`; `schemas/004_catalog_language.sql` (new), `openapi.yaml`, `inputs.generated.ts`, `prisma/schema.prisma`; `test-support/demo/catalog.ts`, `demo-seed.ts`, `assets/dev/catalog-feed.json`; `.env.example`, `backend/.env.example`, `docker-compose.yml`, `render.yaml`, `docs/DEPLOY.md`.
+- **Decided by:** Mateo, on behalf of both.

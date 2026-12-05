@@ -13535,6 +13535,10 @@ components:
           type: "string"
         setName:
           type: "string"
+        setNameEs:
+          anyOf:
+            - type: "string"
+            - type: "null"
         kind:
           "$ref": "#/components/schemas/CatalogKind"
         name:
@@ -13558,6 +13562,12 @@ components:
             - type: "string"
             - type: "null"
         imageUrl:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        language:
+          "$ref": "#/components/schemas/CatalogLanguage"
+        rarity:
           anyOf:
             - type: "string"
             - type: "null"
@@ -13593,11 +13603,19 @@ components:
           "$ref": "#/components/schemas/CatalogKind"
         nameQuery:
           type: "string"
+        language:
+          "$ref": "#/components/schemas/CatalogLanguage"
     CatalogKind:
       type: "string"
       enum:
         - "card"
         - "sealedProduct"
+    CatalogLanguage:
+      type: "string"
+      enum:
+        - "en"
+        - "es"
+        - "ja"
     Citation:
       type: "object"
       additionalProperties: false

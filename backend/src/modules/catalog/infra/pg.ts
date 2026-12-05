@@ -61,7 +61,7 @@ const fxRate = (r: FxRow | undefined): FxRateRow | null => (r ? { ...r, copPerUs
 
 // The set's code and name ride along on every entry (decision log Impl-2 #45); correlated, so the column list works over
 // "CatalogEntry" and over any CTE that keeps its "setId".
-const ENTRY_COLUMNS = `id AS "catalogEntryId", "setId", (SELECT cs.code FROM "CatalogSet" cs WHERE cs.id = "setId") AS "setCode", (SELECT cs.name FROM "CatalogSet" cs WHERE cs.id = "setId") AS "setName", kind, name, number, pokemon, colour, style, artist, "imageUrl"`;
+const ENTRY_COLUMNS = `id AS "catalogEntryId", "setId", (SELECT cs.code FROM "CatalogSet" cs WHERE cs.id = "setId") AS "setCode", (SELECT cs.name FROM "CatalogSet" cs WHERE cs.id = "setId") AS "setName", (SELECT cs."nameEs" FROM "CatalogSet" cs WHERE cs.id = "setId") AS "setNameEs", kind, name, number, pokemon, colour, style, artist, "imageUrl", language, rarity`;
 const BROWSE_ORDER = `"setId", "numberSort", id`;
 
 /**
@@ -72,11 +72,13 @@ const BROWSE_ORDER = `"setId", "numberSort", id`;
 function catalogPredicate(filters: CatalogFilters, params: unknown[]): string {
   const where = ['TRUE'];
   if (filters.setIds !== undefined) where.push(`"setId" = ANY($${params.push(filters.setIds)})`);
-  for (const column of ['pokemon', 'colour', 'style', 'artist', 'kind'] as const) {
+  for (const column of ['pokemon', 'colour', 'style', 'artist', 'kind', 'language'] as const) {
     if (filters[column] !== undefined) where.push(`${column} = $${params.push(filters[column])}`);
   }
   if (filters.nameQuery !== undefined) {
-    where.push(`"nameKey" LIKE tezg_unaccent_lower($${params.push(filters.nameQuery.replace(/[\\%_]/g, '\\$&'))}) || '%' ESCAPE '\\'`);
+    // The name, or the Pokémon's English name (decision log Impl-2 #53): each prefix match has its own index.
+    const prefix = `tezg_unaccent_lower($${params.push(filters.nameQuery.replace(/[\\%_]/g, '\\$&'))}) || '%'`;
+    where.push(`("nameKey" LIKE ${prefix} ESCAPE '\\' OR tezg_unaccent_lower(pokemon) LIKE ${prefix} ESCAPE '\\')`);
   }
   return where.join(' AND ');
 }
@@ -185,13 +187,14 @@ export class PgCatRepository implements CatRepository {
   async upsertSet(tx: Tx, newId: CuidId, set: FeedSourceSet, now: IsoInstant): Promise<'inserted' | 'updated' | null> {
     // xmax = 0 only on a freshly inserted row; the WHERE leaves an unchanged set untouched, so it returns no row.
     const { rows } = await tx.query<{ inserted: boolean }>(
-      `INSERT INTO "CatalogSet" AS s (id, code, name, era, "releaseDate", "cardCount", "createdAt", "updatedAt")
-       VALUES ($1, $2, $3, $4, $5::date, $6, $7, $7)
-       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, era = EXCLUDED.era, "releaseDate" = EXCLUDED."releaseDate",
+      `INSERT INTO "CatalogSet" AS s (id, code, name, "nameEs", era, "releaseDate", "cardCount", "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $8, $4, $5::date, $6, $7, $7)
+       ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, "nameEs" = EXCLUDED."nameEs", era = EXCLUDED.era, "releaseDate" = EXCLUDED."releaseDate",
          "cardCount" = EXCLUDED."cardCount", "updatedAt" = EXCLUDED."updatedAt"
-       WHERE (s.name, s.era, s."releaseDate", s."cardCount") IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.era, EXCLUDED."releaseDate", EXCLUDED."cardCount")
+       WHERE (s.name, s."nameEs", s.era, s."releaseDate", s."cardCount")
+         IS DISTINCT FROM (EXCLUDED.name, EXCLUDED."nameEs", EXCLUDED.era, EXCLUDED."releaseDate", EXCLUDED."cardCount")
        RETURNING (xmax = 0) AS inserted`,
-      [newId, set.code, set.name, set.era, set.releaseDate, set.cardCount, now],
+      [newId, set.code, set.name, set.era, set.releaseDate, set.cardCount, now, set.nameEs ?? null],
     );
     return rows[0] === undefined ? null : rows[0].inserted ? 'inserted' : 'updated';
   }
@@ -207,27 +210,27 @@ export class PgCatRepository implements CatRepository {
 
   async readEntryByExternalKey(tx: Tx, externalKey: string): Promise<StoredEntry | null> {
     const { rows } = await tx.query<StoredEntry>(
-      `SELECT id, kind, "setId", name, number, "numberSort", pokemon, colour, style, artist, "imageUrl" FROM "CatalogEntry" WHERE "externalKey" = $1`,
+      `SELECT id, kind, "setId", name, number, "numberSort", pokemon, colour, style, artist, "imageUrl", rarity FROM "CatalogEntry" WHERE "externalKey" = $1`,
       [externalKey],
     );
     return rows[0] ?? null;
   }
 
   async upsertEntry(tx: Tx, newId: CuidId, row: ValidFeedRow, setId: CuidId, sort: number, now: IsoInstant): Promise<{ id: CuidId; inserted: boolean } | null> {
-    // CAT-2 Q1: the SET list never names id, "externalKey", kind or "createdAt" (AD-7).
+    // CAT-2 Q1: the SET list never names id, "externalKey", kind, language or "createdAt" (AD-7, decision log Impl-2 #53).
     const { rows } = await tx.query<{ id: CuidId; inserted: boolean }>(
-      `INSERT INTO "CatalogEntry" (id, "externalKey", "setId", kind, name, number, "numberSort", pokemon, colour, style, artist, "imageUrl", "createdAt", "updatedAt")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13)
+      `INSERT INTO "CatalogEntry" (id, "externalKey", "setId", kind, name, number, "numberSort", pokemon, colour, style, artist, "imageUrl", language, rarity, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $14, $15, $13, $13)
        ON CONFLICT ("externalKey") DO UPDATE SET
          "setId" = EXCLUDED."setId", name = EXCLUDED.name, number = EXCLUDED.number, "numberSort" = EXCLUDED."numberSort",
          pokemon = EXCLUDED.pokemon, colour = EXCLUDED.colour, style = EXCLUDED.style, artist = EXCLUDED.artist,
-         "imageUrl" = EXCLUDED."imageUrl", "updatedAt" = EXCLUDED."updatedAt"
+         "imageUrl" = EXCLUDED."imageUrl", rarity = EXCLUDED.rarity, "updatedAt" = EXCLUDED."updatedAt"
        WHERE ("CatalogEntry"."setId", "CatalogEntry".name, "CatalogEntry".number, "CatalogEntry"."numberSort", "CatalogEntry".pokemon,
-              "CatalogEntry".colour, "CatalogEntry".style, "CatalogEntry".artist, "CatalogEntry"."imageUrl")
+              "CatalogEntry".colour, "CatalogEntry".style, "CatalogEntry".artist, "CatalogEntry"."imageUrl", "CatalogEntry".rarity)
          IS DISTINCT FROM (EXCLUDED."setId", EXCLUDED.name, EXCLUDED.number, EXCLUDED."numberSort", EXCLUDED.pokemon,
-              EXCLUDED.colour, EXCLUDED.style, EXCLUDED.artist, EXCLUDED."imageUrl")
+              EXCLUDED.colour, EXCLUDED.style, EXCLUDED.artist, EXCLUDED."imageUrl", EXCLUDED.rarity)
        RETURNING id, (xmax = 0) AS inserted`,
-      [newId, row.externalKey, setId, row.kind, row.name, row.number, sort, row.pokemon, row.colour, row.style, row.artist, row.imageUrl, now],
+      [newId, row.externalKey, setId, row.kind, row.name, row.number, sort, row.pokemon, row.colour, row.style, row.artist, row.imageUrl, now, row.language ?? 'en', row.rarity ?? null],
     );
     return rows[0] ?? null;
   }
@@ -368,10 +371,10 @@ export class PgCatRepository implements CatRepository {
     return series;
   }
 
-  async setSummaries(tx: Tx, setIds: CuidId[]): Promise<{ setId: CuidId; name: string; cardEntryCount: number }[]> {
-    const { rows } = await tx.query<{ setId: CuidId; name: string; cardEntryCount: number }>(
-      `SELECT s.id AS "setId", s.name, count(e.id) FILTER (WHERE e.kind = 'card')::int AS "cardEntryCount"
-       FROM "CatalogSet" s LEFT JOIN "CatalogEntry" e ON e."setId" = s.id WHERE s.id = ANY($1) GROUP BY s.id, s.name`,
+  async setSummaries(tx: Tx, setIds: CuidId[]): Promise<{ setId: CuidId; name: string; nameEs: string | null; cardEntryCount: number }[]> {
+    const { rows } = await tx.query<{ setId: CuidId; name: string; nameEs: string | null; cardEntryCount: number }>(
+      `SELECT s.id AS "setId", s.name, s."nameEs", count(e.id) FILTER (WHERE e.kind = 'card')::int AS "cardEntryCount"
+       FROM "CatalogSet" s LEFT JOIN "CatalogEntry" e ON e."setId" = s.id WHERE s.id = ANY($1) GROUP BY s.id, s.name, s."nameEs"`,
       [setIds],
     );
     return rows;

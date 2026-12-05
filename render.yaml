@@ -41,15 +41,16 @@ services:
         generateValue: true
       - key: TEZG_PG_POOL_MAX
         value: "10"
-      # Catalog and TRM (backend/.env.example).
+      # Catalog and TRM (backend/.env.example). TCGdex reads every Scarlet & Violet and Mega Evolution card in English,
+      # Spanish and Japanese, free and without a key (decision log Impl-2 #53).
       - key: TEZG_CATALOG_SOURCE
-        value: scrydex
-      - key: TEZG_CATALOG_SETS
-        value: sv1,sv2,sv3pt5,sv8,swsh12pt5
-      - key: SCRYDEX_API_KEY
-        sync: false
-      - key: SCRYDEX_TEAM_ID
-        sync: false
+        value: tcgdex
+      - key: TEZG_TCGDEX_SERIES
+        value: sv,me
+      - key: TEZG_TCGDEX_SERIES_JA
+        value: SV,M
+      - key: TEZG_TCGDEX_LANGUAGES
+        value: en,es,ja
       - key: TEZG_FX_SOURCE
         value: datos-gov
       # Cloudflare R2.

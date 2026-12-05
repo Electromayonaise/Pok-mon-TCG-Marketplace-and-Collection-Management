@@ -29,7 +29,7 @@ describe('loadConfig', () => {
     const config = loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'pokemontcg', TEZG_CATALOG_SETS: ' sv3pt5, sv8 ,sv3pt5', TEZG_FX_SOURCE: 'datos-gov' });
     expect(config.catalogSource).toEqual({ kind: 'pokemontcg', setIds: ['sv3pt5', 'sv8'], apiKey: null });
     expect(config.fxSource).toEqual({ kind: 'datos-gov', appToken: null });
-    expect(loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'pokemontcg', TEZG_CATALOG_SETS: 'sv1', POKEMONTCG_API_KEY: 'k' }).catalogSource?.apiKey).toBe('k');
+    expect(loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'pokemontcg', TEZG_CATALOG_SETS: 'sv1', POKEMONTCG_API_KEY: 'k' }).catalogSource).toMatchObject({ apiKey: 'k' });
     // docker compose passes an unset ${VAR:-} as "": blank is unset.
     expect(loadConfig({ ...valid, TEZG_CATALOG_SOURCE: '', TEZG_CATALOG_SETS: '', POKEMONTCG_API_KEY: '', TEZG_FX_SOURCE: '', DATOS_GOV_APP_TOKEN: '' })).toMatchObject({ catalogSource: null, fxSource: null });
   });
@@ -46,6 +46,17 @@ describe('loadConfig', () => {
     expect(loadConfig(scrydex).catalogSource).toEqual({ kind: 'scrydex', setIds: ['sv3pt5'], apiKey: 'llave', teamId: 'equipo' });
     expect(() => loadConfig({ ...scrydex, SCRYDEX_TEAM_ID: '' })).toThrow(/SCRYDEX_TEAM_ID: is required with TEZG_CATALOG_SOURCE=scrydex/);
     expect(() => loadConfig({ ...scrydex, TEZG_CATALOG_SETS: undefined })).toThrow(/TEZG_CATALOG_SETS/);
+  });
+
+  it('reads TCGdex with its default series and languages, its set filter optional (decision log Impl-2 #53)', () => {
+    expect(loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'tcgdex' }).catalogSource).toEqual({
+      kind: 'tcgdex', series: ['sv', 'me'], seriesJa: ['SV', 'M'], languages: ['en', 'es', 'ja'], setIds: null,
+    });
+    expect(loadConfig({
+      ...valid, TEZG_CATALOG_SOURCE: 'tcgdex', TEZG_TCGDEX_SERIES: 'sv', TEZG_TCGDEX_SERIES_JA: '', TEZG_TCGDEX_LANGUAGES: 'en, es', TEZG_CATALOG_SETS: 'sv03.5, SV2a',
+    }).catalogSource).toEqual({ kind: 'tcgdex', series: ['sv'], seriesJa: ['SV', 'M'], languages: ['en', 'es'], setIds: ['sv03.5', 'SV2a'] });
+    expect(() => loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'tcgdex', TEZG_TCGDEX_LANGUAGES: 'en,fr' })).toThrow(/TEZG_TCGDEX_LANGUAGES/);
+    expect(() => loadConfig({ ...valid, TEZG_CATALOG_SOURCE: 'tcgdex', TEZG_CATALOG_SETS: 'sv03.5;drop' })).toThrow(/TEZG_CATALOG_SETS/);
   });
 
   it('reads the production storage, scanner and email adapters, each all-or-nothing (decision log Impl-2 #52)', () => {
