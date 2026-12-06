@@ -11,6 +11,7 @@ import { EcbRates } from '../../src/modules/catalog/infra/ecb.js';
 import { TcgdexFeed } from '../../src/modules/catalog/infra/tcgdex.js';
 import { ClamAvScanner } from '../../src/server/adapters/clamav.js';
 import { SanitizingScanner } from '../../src/server/adapters/sanitizer.js';
+import { BrevoEmailSender } from '../../src/server/adapters/brevo-email.js';
 import { ResendEmailSender } from '../../src/server/adapters/resend-email.js';
 import { S3ObjectStorage } from '../../src/server/adapters/s3-storage.js';
 import { compose } from '../../src/server/composition.js';
@@ -37,13 +38,17 @@ let app: ReturnType<typeof compose> | undefined;
 let authInstance: Auth | undefined;
 
 /**
- * Better Auth on the app database and the system clock (Story 2.6). Verification email goes through Resend when
- * configured (decision log Impl-2 #52), else the dev console sender; with neither, UNWIRED_EMAIL binds.
+ * Better Auth on the app database and the system clock (Story 2.6). Verification email goes through Resend (decision
+ * log Impl-2 #52) or Brevo (#70) when configured, else the dev console sender; with none, UNWIRED_EMAIL binds.
  */
 function appAuth(): Auth {
   if (!authInstance) {
     const config = loadConfig();
-    const email = config.email ? new ResendEmailSender({ apiKey: config.email.apiKey, from: config.email.from }) : dev?.email;
+    const email = config.email
+      ? config.email.kind === 'brevo'
+        ? new BrevoEmailSender({ apiKey: config.email.apiKey, from: config.email.from })
+        : new ResendEmailSender({ apiKey: config.email.apiKey, from: config.email.from })
+      : dev?.email;
     authInstance = createAuth({ prisma: db().prisma, ...config.auth, clock: systemClock, ...(email ? { email } : {}) });
   }
   return authInstance;

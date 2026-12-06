@@ -65,9 +65,12 @@ const Env = z.object({
   TEZG_SCANNER: blankIsUnset(z.enum(['sanitize', 'clamav'])),
   CLAMAV_HOST: blankIsUnset(z.string()),
   CLAMAV_PORT: blankIsUnset(z.string().regex(/^[0-9]+$/, 'must be a port number').transform(Number).pipe(z.number().int().min(1).max(65535))),
-  // Verification email through Resend: the API key and a sender on a verified domain ("TEZG <no-responder@tezg.co>").
+  // Verification email through Resend (#52: a sender on a verified domain, "TEZG <no-responder@tezg.co>") or Brevo (#70:
+  // a single verified sender address, no domain needed). At most one of the two keys; EMAIL_FROM is "Name <address>" or
+  // a bare address.
   RESEND_API_KEY: blankIsUnset(z.string()),
-  EMAIL_FROM: blankIsUnset(z.string().min(3)),
+  BREVO_API_KEY: blankIsUnset(z.string()),
+  EMAIL_FROM: blankIsUnset(z.string().regex(/^\s*(?:[^<>]*<\s*[^<>\s]+@[^<>\s]+\s*>|[^<>\s]+@[^<>\s]+)\s*$/, 'must be "Name <address>" or an address')),
 }).superRefine((e, ctx) => {
   const need = (name: keyof typeof e, when: string) => {
     if (!e[name]) ctx.addIssue({ code: 'custom', path: [name], message: `is required with ${when}` });
@@ -82,6 +85,8 @@ const Env = z.object({
   }
   if (e.TEZG_SCANNER === 'clamav') need('CLAMAV_HOST', 'TEZG_SCANNER=clamav');
   if (e.RESEND_API_KEY) need('EMAIL_FROM', 'RESEND_API_KEY');
+  if (e.BREVO_API_KEY) need('EMAIL_FROM', 'BREVO_API_KEY');
+  if (e.RESEND_API_KEY && e.BREVO_API_KEY) ctx.addIssue({ code: 'custom', path: ['BREVO_API_KEY'], message: 'cannot be set with RESEND_API_KEY; pick one email sender' });
 });
 
 export type AppConfig = Readonly<{
@@ -102,8 +107,8 @@ export type AppConfig = Readonly<{
   storage: { kind: 's3'; endpoint: string; bucket: string; region: string; accessKeyId: string; secretAccessKey: string } | null;
   /** The upload scanner: in-process sanitizing (Impl-2 #58) or clamd (#52); null leaves the port to the dev adapter or unwired. */
   scanner: { kind: 'sanitize' } | { kind: 'clamav'; host: string; port: number } | null;
-  /** Verification email (Impl-2 #52); null leaves it to the dev console sender or unwired. */
-  email: { kind: 'resend'; apiKey: string; from: string } | null;
+  /** Verification email through Resend (Impl-2 #52) or Brevo (#70); null leaves it to the dev console sender or unwired. */
+  email: { kind: 'resend' | 'brevo'; apiKey: string; from: string } | null;
 }>;
 
 /** Parses `env` (default: `process.env`); throws one error listing every invalid variable. */
@@ -128,7 +133,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     scanner: e.TEZG_SCANNER === 'sanitize'
       ? { kind: 'sanitize' }
       : e.TEZG_SCANNER === 'clamav' ? { kind: 'clamav', host: e.CLAMAV_HOST!, port: e.CLAMAV_PORT ?? 3310 } : null,
-    email: e.RESEND_API_KEY ? { kind: 'resend', apiKey: e.RESEND_API_KEY, from: e.EMAIL_FROM! } : null,
+    email: e.RESEND_API_KEY
+      ? { kind: 'resend', apiKey: e.RESEND_API_KEY, from: e.EMAIL_FROM! }
+      : e.BREVO_API_KEY ? { kind: 'brevo', apiKey: e.BREVO_API_KEY, from: e.EMAIL_FROM! } : null,
   };
 }
 

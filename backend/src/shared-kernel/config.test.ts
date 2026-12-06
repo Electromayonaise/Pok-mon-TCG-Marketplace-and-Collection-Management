@@ -77,6 +77,13 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...valid, ...r2, S3_SECRET_ACCESS_KEY: '' })).toThrow(/S3_SECRET_ACCESS_KEY: is required with TEZG_STORAGE=s3/);
     expect(() => loadConfig({ ...valid, ...r2, S3_BUCKET: 'Bad_Bucket' })).toThrow(/S3_BUCKET/);
     expect(() => loadConfig({ ...valid, RESEND_API_KEY: 're_x' })).toThrow(/EMAIL_FROM: is required with RESEND_API_KEY/);
+    // Impl-2 #70: Brevo sends from one verified address; one sender at a time, and EMAIL_FROM must name an address.
+    expect(loadConfig({ ...valid, BREVO_API_KEY: 'xkeysib-x', EMAIL_FROM: 'TEZG <tezg.app@example.com>' }).email)
+      .toEqual({ kind: 'brevo', apiKey: 'xkeysib-x', from: 'TEZG <tezg.app@example.com>' });
+    expect(loadConfig({ ...valid, BREVO_API_KEY: 'xkeysib-x', EMAIL_FROM: 'tezg.app@example.com' }).email?.kind).toBe('brevo');
+    expect(() => loadConfig({ ...valid, BREVO_API_KEY: 'xkeysib-x' })).toThrow(/EMAIL_FROM: is required with BREVO_API_KEY/);
+    expect(() => loadConfig({ ...valid, BREVO_API_KEY: 'xkeysib-x', RESEND_API_KEY: 're_x', EMAIL_FROM: 'a@b.co' })).toThrow(/BREVO_API_KEY: cannot be set with RESEND_API_KEY/);
+    expect(() => loadConfig({ ...valid, BREVO_API_KEY: 'xkeysib-x', EMAIL_FROM: 'TEZG' })).toThrow(/EMAIL_FROM/);
     expect(() => loadConfig({ ...valid, TEZG_SCANNER: 'clamav', CLAMAV_HOST: 'scan', CLAMAV_PORT: '70000' })).toThrow(/CLAMAV_PORT/);
   });
 
