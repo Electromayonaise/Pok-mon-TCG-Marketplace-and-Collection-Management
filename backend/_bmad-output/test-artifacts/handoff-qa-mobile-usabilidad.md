@@ -38,7 +38,12 @@
   - `npm run gate` corre typecheck, lint, gate:deps, gate:contract, gate:coverage, tests, build y gate:bundle.
   - El e2e (Playwright: `e2e/screens.spec.ts`, `journeys.spec.ts`, axe en cada pantalla, ambos looks) corre contra el **servidor de desarrollo de Vite**, que carga el CSS en orden de import. Por eso los bugs de orden de CSS que solo aparecen en producción **no los atrapa**: cualquier arreglo de CSS se verifica con `vite build` + `vite preview` o en el sitio desplegado. Así se nos escapó el bug de `@layer` de #72.
 - **Postgres local:** Docker `tezg-postgres-1` en `127.0.0.1:55432`. Demo seed: `DATABASE_URL=postgresql://tezg:tezg@127.0.0.1:55432/tezg_demo npm run seed:demo` (las cuentas demo están en `backend/test-support/demo/`).
-- **Base de producción:** desde aquí no hay conexión directa. Vercel marca todas las variables `DATABASE_*` como sensibles y `vercel env pull` las trae vacías; las migraciones corren dentro del build. Cualquier SQL en producción lo corre Martín en el *SQL Editor* de Neon.
+- **Base de producción:**
+  - Desde la terminal no hay conexión: Vercel marca todas las variables `DATABASE_*` como sensibles, `vercel env pull` las trae vacías y las migraciones corren dentro del build.
+  - El SQL se corre en el navegador de Playwright, que ya tiene sesión en Vercel: *Storage → tezg-db → Query* (`https://vercel.com/martin-1795/~/integrations/neon/icfg_Z0bvGUEATiozWl6424kRVFvB/resources/storage/store_J5OAjJxVn11yA4n4/query`).
+  - El editor arranca en *Read-only*. Para escribir hay que apagarlo, y al terminar se vuelve a encender.
+  - No sirve entrar por "Open in Neon", porque pide verificar el correo de la cuenta de Neon.
+  - Cualquier escritura en producción se pregunta antes.
 - **Capturas con el MCP de Playwright:** guardarlas en `.playwright-mcp/` dentro del repo, porque el scratchpad está fuera de las raíces permitidas.
 - **Temas:**
   - `:root[data-theme='crt'|'classic']`, más `data-mode` (día/noche) y `data-effects`.
