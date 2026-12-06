@@ -2,9 +2,8 @@
 # `POST <TEZG_URL>/api/jobs/<job>?trigger=<trigger>` with the `JOBS_SECRET` bearer. Every job is
 # idempotent and single-flight, and no correctness rule depends on it running (AD-SYS-6 rule 5).
 #
-# Runnable by hand only: the `schedule:` block stays commented until a deployment exists and the
-# repository secrets TEZG_URL and JOBS_SECRET are set (launch checklist), so the repository never
-# fails an hourly run. Uncommenting it gives the G-3 tick at minute 17, 07:17–20:17 Bogotá.
+# Scheduled since the first production deploy (decision log Impl-2 #72): the G-3 tick at minute 17, 07:17–20:17
+# Bogotá, against TEZG_URL (the frontend, which proxies /api to the backend). It also runs by hand.
 #
 # catalog-refresh (decision log Impl-2 #54) loads the catalog once a Bogotá day and retries a failed run at the next
 # tick. One call works for at most 4 minutes, so a tick calls it again while the run is not done, up to 4 times; the
@@ -20,8 +19,8 @@ on:
         default: tick
         type: choice
         options: [tick, daily-morning, daily-night]
-  # schedule:
-  #   - cron: '17 12-23,0-1 * * *'   # hourly tick (G-3, best-effort)
+  schedule:
+    - cron: '17 12-23,0-1 * * *'   # hourly tick (G-3, best-effort)
 
 concurrency:
   group: jobs-tick

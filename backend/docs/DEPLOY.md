@@ -9,7 +9,7 @@ This guide puts TEZG online on free plans only (decision log Impl-2 #55, #59):
 - **GitHub Actions** runs the scheduled jobs;
 - **TCGdex** and **datos.gov.co** provide the catalog, the prices and the TRM.
 
-Uploads are checked inside the backend: images are re-encoded and PDFs with active content are refused (#58), so no virus-scanning server is needed. Nothing here has been deployed yet. Each section lists the accounts and keys it needs.
+Uploads are checked inside the backend: images are re-encoded and PDFs with active content are refused (#58), so no virus-scanning server is needed. Since December 2026 the backend runs at https://tezg-backend.vercel.app and the frontend at https://tezg-frontend.vercel.app, each deployed by its repository's `deploy.yml` once a push to `main` passes the quality gate (#72). Each section lists the accounts and keys it needs.
 
 ```
 browser ──► https://<frontend> (Vercel, tezg-frontend) ──┬── /*      the built app

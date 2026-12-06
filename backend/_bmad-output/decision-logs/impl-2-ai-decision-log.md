@@ -1830,3 +1830,28 @@
   - The full quality gate passed.
 - **Artifact changed:** backend: `src/shared-kernel/config.ts` and its test, `docs/DEPLOY.md`, `.env.example`, `app/_server/runtime.ts`.
 - **Decided by:** Mateo Rubio, on behalf of both.
+
+### 72. First production deploy: brand-identity becomes the frontend, the demo seed checks #68's rule, and the hourly tick runs (deploy)
+
+- **Phase:** deploy, after #71, in the backend and in tezg-frontend. This is the first time both repositories are live.
+- **Options and choice:**
+  - **Getting the work onto GitHub.** Every commit since #69 was still local, and `deploy.yml` deploys only what a push to `main` gates. The agent recommended fast-forwarding `main` to the working branch in each repository, with no merge commit. Martín chose that, and to deploy once CI passed.
+  - **Which frontend.** tezg-frontend's `main` did not hold `feat/brand-identity` (PR #1), so its coverage gate failed on `access.setPreferences`, `catalog.history` and `catalog-refresh`.
+    - **A.** Deploy `main` as it is, without the gate passing.
+    - **B.** Merge `main` into `feat/brand-identity`, fix what fails, wait for green CI and bring PR #1 to `main`.
+    - The agent recommended B. Martín chose **B**.
+- **AI output (summary):**
+  - **Backend.** Deployed to https://tezg-backend.vercel.app, with the migrations run in the build (#59). Smoke test: the root answers 200, `/api/auth/get-session` answers 200 with `null`, and `access.me` answers 401 `NotAuthenticated`.
+  - **Contract.** tezg-frontend vendors the backend's contract with user preferences (116 procedures). The `access.me` mock answers the server's default preferences.
+  - **Demo seed.** The e2e job seeds the demo marketplace. Its test asserted one price row per entry per feed run (198), but #68 stores a price only when it changes, which left 178. The count depends on the TRM of the seed's dates, so the test now checks the rule instead: no stored price repeats the one before it (`repeatsPrice`), every entry was read up to the last run, and the total lies between 18 and 198.
+  - **CRT contrast.** axe found the store application's submit note at 4.07:1 in the CRT look: its near-white accent tints the box and lifts the background. In CRT only, the note uses the primary ink (7.97:1).
+  - **Cascade layers in production.**
+    - Found on the live site: in CRT the header's *Crear cuenta* drew its text in the same color as its background.
+    - The cause was the production build. It links a shared chunk's CSS, which opens only `@layer components`, before `index.css`, and the minifier drops `base.css`'s `@layer tokens, base, components;` statement. The browser then ordered the layers components, tokens, base, so `base` (`a { color: var(--accent) }`) beat every component rule on every page.
+    - Development and the e2e run on Vite's dev server, which loads the CSS in import order, so neither could see it.
+    - `index.html` now declares the layer order inline before any stylesheet. `scripts/check-bundle.mjs`, part of the gate, fails the build if that declaration is missing or comes after the first stylesheet. Checked on a local production build: the links take the components ink, and *Crear cuenta* reads dark on light.
+  - **Frontend.** PR #1 reached `main` by fast-forward after green CI (gate and e2e). It deployed to https://tezg-frontend.vercel.app, where `/api/*` reaches the backend: `get-session` answers 200 and `access.me` 401.
+  - **Scheduled jobs.** `jobs-tick.yml` now runs the hourly G-3 tick (minute 17, 07:17–20:17 Bogotá) against `TEZG_URL`. Both repositories are public, so GitHub Actions minutes cost nothing, which keeps the no-charge rule of #71.
+  - `docs/DEPLOY.md` states where each half runs and how it deploys.
+- **Artifact changed:** backend: `test-support/demo/seed.demo.ts`, `.github/workflows/jobs-tick.yml`, `docs/DEPLOY.md`; tezg-frontend: `contract/openapi.yaml`, `src/api/schema.gen.ts`, `src/api/mocks/handlers.ts`, `src/features/shop/shop.module.css`, `index.html`, `scripts/check-bundle.mjs`.
+- **Decided by:** Martín, on behalf of both.
