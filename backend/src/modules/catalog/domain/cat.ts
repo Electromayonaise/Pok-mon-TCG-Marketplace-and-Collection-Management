@@ -207,6 +207,39 @@ export function isStale(observedAt: string, now: string, thresholdHours: number)
 }
 
 /**
+ * Decision log Impl-2 #68: the last instant at or before `asOf` the source is known to have given a stored price. A row
+ * stands for the span its price held, from `observedAt` to `confirmedAt`; freshness is measured from here, not from
+ * `observedAt`, so a price the source keeps repeating stays fresh.
+ */
+export function confirmedAsOf(price: { observedAt: string; confirmedAt?: string | null }, asOf: string): string {
+  const confirmed = price.confirmedAt ?? price.observedAt;
+  return Date.parse(confirmed) <= Date.parse(asOf) ? confirmed : asOf;
+}
+
+/** The fields of a price the change-only rule compares (decision log Impl-2 #68). */
+export interface ComparablePrice {
+  observedAt: string;
+  usdCents: number | null;
+  cop: number;
+  eurCents: number | null;
+  copDerivation: CopDerivation;
+}
+
+/**
+ * Decision log Impl-2 #68: a newer reading repeats the stored price when the source gave the same figure in its own
+ * currency (euros for a euro price, else US cents; both and COP for a price the source gave in COP) and the COP it
+ * converts to moved less than 1 %, so a TRM's daily drift does not add a row a day. A reading no newer than the stored
+ * one is never a repeat: it is inserted, and the unique key drops an exact duplicate.
+ */
+export function repeatsPrice(stored: ComparablePrice, reading: ComparablePrice): boolean {
+  if (Date.parse(reading.observedAt) <= Date.parse(stored.observedAt)) return false;
+  if (stored.copDerivation !== reading.copDerivation || stored.eurCents !== reading.eurCents) return false;
+  if (reading.eurCents === null && stored.usdCents !== reading.usdCents) return false;
+  if (reading.copDerivation === 'sourceNative') return stored.cop === reading.cop;
+  return Math.abs(reading.cop - stored.cop) * 100 < stored.cop;
+}
+
+/**
  * ADD-§6, AD-CAT-3 rule 3: the TRM `valor` decimal string in centavos, never through a float;
  * past 2 decimals it rounds half-up. Null when `valor` is no positive decimal.
  */

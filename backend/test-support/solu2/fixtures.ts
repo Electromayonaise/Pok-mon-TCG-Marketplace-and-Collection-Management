@@ -98,8 +98,8 @@ export async function feedRun(db: Q, runId: string, o: { status?: 'Running' | 'C
   return runId;
 }
 
-export const observation = (db: Q, o: { id: string; catalogEntryId: string; cop: number; observedAt: string; runId: string; source?: string; usdCents?: number | null; fxRateDate?: string | null }) =>
-  ins(db, 'ReferencePriceObservation', { id: o.id, catalogEntryId: o.catalogEntryId, source: o.source ?? 'fixture', observedAt: o.observedAt, usdCents: o.usdCents ?? null, cop: o.cop, copDerivation: o.fxRateDate ? 'fxDerived' : 'sourceNative', fxRateDate: o.fxRateDate ?? null, runId: o.runId }, 'created');
+export const observation = (db: Q, o: { id: string; catalogEntryId: string; cop: number; observedAt: string; runId: string; source?: string; usdCents?: number | null; fxRateDate?: string | null; confirmedAt?: string }) =>
+  ins(db, 'ReferencePriceObservation', { id: o.id, catalogEntryId: o.catalogEntryId, source: o.source ?? 'fixture', observedAt: o.observedAt, usdCents: o.usdCents ?? null, cop: o.cop, copDerivation: o.fxRateDate ? 'fxDerived' : 'sourceNative', fxRateDate: o.fxRateDate ?? null, runId: o.runId, ...(o.confirmedAt ? { confirmedAt: o.confirmedAt } : {}) }, 'created');
 
 // ---------------------------------------------------------------- listings (INV, DSC)
 export const unit = (db: Q, o: { id: string; sellerId: string; catalogEntryId: string; condition?: string; quantity: number }) =>

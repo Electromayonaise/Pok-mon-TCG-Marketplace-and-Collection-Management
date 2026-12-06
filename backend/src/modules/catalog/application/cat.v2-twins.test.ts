@@ -291,8 +291,8 @@ describe('CatServiceV2 prices by source and history (CAT-3, CAT-3.history, decis
     await givenPrices();
     const { items } = await setup().cat.getPriceProvenance({ catalogEntryIds: [id('pika')], period: 30 });
     expect(items[0]!.latestBySource).toEqual([
-      { source: 'cardmarket', observedAt: at(-DAY), cop: 44_702, usdCents: 1_085, copDerivation: 'fxDerived', fxRateDate: at(-5 * DAY).slice(0, 10), copPerUsdCentavos: 412_000, eurCents: 1_000, usdPerEurMicros: 1_085_000, eurRateDate: at(-2 * DAY).slice(0, 10) },
-      { source: 'tcgplayer', observedAt: at(-2 * DAY), cop: 41_200, usdCents: 1_000, copDerivation: 'fxDerived', fxRateDate: at(-5 * DAY).slice(0, 10), copPerUsdCentavos: 412_000, eurCents: null, usdPerEurMicros: null, eurRateDate: null },
+      { source: 'cardmarket', observedAt: at(-DAY), confirmedAt: at(-DAY), cop: 44_702, usdCents: 1_085, copDerivation: 'fxDerived', fxRateDate: at(-5 * DAY).slice(0, 10), copPerUsdCentavos: 412_000, eurCents: 1_000, usdPerEurMicros: 1_085_000, eurRateDate: at(-2 * DAY).slice(0, 10) },
+      { source: 'tcgplayer', observedAt: at(-2 * DAY), confirmedAt: at(-2 * DAY), cop: 41_200, usdCents: 1_000, copDerivation: 'fxDerived', fxRateDate: at(-5 * DAY).slice(0, 10), copPerUsdCentavos: 412_000, eurCents: null, usdPerEurMicros: null, eurRateDate: null },
     ]);
   });
 

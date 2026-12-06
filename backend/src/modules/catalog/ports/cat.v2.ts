@@ -103,6 +103,19 @@ export interface ObservationRow {
   eur?: { eurCents: number; usdPerEurMicros: number; rateDate: IsoDate } | null;
 }
 
+/** Decision log Impl-2 #68: the latest stored price of one card and source, as the change-only rule compares it. */
+export interface StoredPrice {
+  id: CuidId;
+  catalogEntryId: CuidId;
+  source: string;
+  observedAt: IsoInstant;
+  confirmedAt: IsoInstant | null;
+  usdCents: number | null;
+  cop: number;
+  eurCents: number | null;
+  copDerivation: CopDerivation;
+}
+
 /**
  * Repository port of CAT (review A-4): the only way its application service reads or writes
  * its own tables (AD-8). `infra/pg.ts` implements it as `PgCatRepository`.
@@ -184,6 +197,8 @@ export interface CatRepository {
   readRateBefore(tx: Tx, date: IsoDate): Promise<FxRateRow | null>;
   /** AD-CAT-3 rule 4: false when `fx_rate_no_overlap` refused it (23P01); the savepoint keeps `tx` usable. */
   insertFxRate(tx: Tx, row: FxRateRow & { id: CuidId; source: string }, now: IsoInstant): Promise<boolean>;
+  /** Decision log Impl-2 #68: how many days of `[from, to]` no stored TRM covers. */
+  uncoveredFxDays(tx: Tx, from: IsoDate, to: IsoDate): Promise<number>;
   /** AD-CAT-3 rule 4: a stored row whose range overlaps `[validFrom, validTo]`. */
   readOverlappingRate(tx: Tx, validFrom: IsoDate, validTo: IsoDate): Promise<(FxRateRow & { id: CuidId }) | null>;
   /** S-FR-CAT-1: one statement: the page in `("setId", "numberSort", id)` order, the total and the `setId` and `kind` facets. */
@@ -201,6 +216,16 @@ export interface CatRepository {
   setSummaries(tx: Tx, setIds: CuidId[]): Promise<{ setId: CuidId; name: string; nameEs: string | null; cardEntryCount: number }[]>;
   /** AD-CAT-2: `ON CONFLICT DO NOTHING` on `reference_price_once`. */
   insertObservation(tx: Tx, row: ObservationRow, now: IsoInstant): Promise<void>;
+  /** Decision log Impl-2 #68: per card of `ids` and source, its latest stored observation by `("observedAt", id)`. */
+  latestStoredPrices(tx: Tx, ids: CuidId[]): Promise<StoredPrice[]>;
+  /** Decision log Impl-2 #68: moves each row's `confirmedAt` forward to the given instant; never back. */
+  confirmObservations(tx: Tx, rows: { id: CuidId; confirmedAt: IsoInstant }[]): Promise<void>;
+  /**
+   * Decision log Impl-2 #68: of the observations before `dailyUntil`, keeps per card and source the last of each Bogotá
+   * week and month from `weeklyUntil` on, the last of each month before it, and the first ever; deletes the rest, moving
+   * their latest confirmation to the kept row before them. Returns how many rows went and how many kept rows moved.
+   */
+  pruneReferencePrices(tx: Tx, dailyUntil: IsoInstant, weeklyUntil: IsoInstant): Promise<{ deleted: number; extended: number }>;
   /**
    * Story 4.6: the TRM source's breaker, locked `FOR UPDATE` until `tx` ends, so every instance moves it
    * one at a time, with the row's `version`. A missing row is first inserted closed (`ON CONFLICT DO NOTHING`).

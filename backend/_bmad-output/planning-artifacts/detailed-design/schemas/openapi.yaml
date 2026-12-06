@@ -15785,6 +15785,9 @@ components:
         observedAt:
           type: "string"
           format: "date-time"
+        confirmedAt:
+          type: "string"
+          format: "date-time"
         source:
           type: "string"
         copDerivation:

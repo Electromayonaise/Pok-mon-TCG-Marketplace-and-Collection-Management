@@ -849,16 +849,17 @@ flowchart LR
 
 #### AD-CAT-2 — Observations are immutable, converted to COP once, and aged at read
 
-- **Status:** [ADOPTED]
+- **Status:** [ADOPTED]. Rule 3 was amended and rule 7 added in Impl-2 (decision log Impl-2 #68, migration `010_price_retention.sql`).
 - **Binds:** `ReferencePriceObservation`; `copFromUsd`; `getPriceProvenance`, `getReferencePricesAsOf`, `getPriceHistory`; FR-CAT-5, FR-CAT-6, FR-CAT-7; NFR-CAT-1, NFR-CAT-3; ADD-§2.1, ADD-§2.2.
 - **Prevents:** a stored `stale` flag drifting from the clock; a price re-converted at read with a different TRM; an interpolated, blended or substituted value; a reference price treated as `Cop`.
 - **Rule:**
   1. A USD-only row is converted at insert with `copFromUsd(usdCents, rate)`. The rate is the `FxRate` covering the Bogotá date of `observedAt`, or the latest earlier one. `fxRateDate` records that rate's `validFrom`.
   2. If no rate exists on or before that date, the row is not stored and is counted in `deferredNoFx` [ASSUMPTION]. A later rerun ingests it.
-  3. `stale` is computed only at read, as `now − observedAt > freshnessThresholdHours` (configuration, default 36). Nothing stores it.
+  3. `stale` is computed only at read, as `now − confirmedAt > freshnessThresholdHours` (configuration, default 36), where `confirmedAt` is the last time the source gave the row's price, `observedAt` when it has not repeated it, and never later than the instant read about. Nothing stores `stale` (decision log Impl-2 #68).
   4. Provenance for ≤ 500 ids uses two indexed statements: the latest observation, and the latest observation at or before `asOf − period` for the trend baseline. Each is one `LIMIT 1` walk of `reference_price_as_of` (`"catalogEntryId", "observedAt" DESC, source, id`) per distinct id (`unnest` + `CROSS JOIN LATERAL`), so it reads one row per entry and never sorts a batch's whole history; the tie-break is `source`, then `id`, and an entry with no observation by that instant has no row. The as-of reads of `getReferencePricesAsOf` (VAL) use the same statement (decision log Impl-2 #36; it replaced a `DISTINCT ON` that sorted 43,200 rows, spilling to disk, to keep 480). When there is no baseline, `changePercent = null` with `TrendNoBaseline`.
   5. Every displayed value equals a stored row byte for byte (NFR-CAT-3). There is no code path that averages or combines rows.
   6. The DTO type is `ReferencePrice` (AD-SYS-7) and cannot be assigned to `Cop`.
+  7. A row's values never change (decision log Impl-2 #68). A reading that repeats the latest stored price of its card and source (the same figure in the source's currency, and COP within 1 %) moves that row's `confirmedAt` instead of adding a row; the app role may update that column alone. After a completed feed run, rows older than 30 days are thinned to the price chart's resolution: the last of each Bogotá week (and of each month, where a week spans two) up to 90 days back, the last of each month before, and each card's first row per source. A dropped row's confirmation moves to the kept row before it. Only the retention role may delete.
 - **Trade-off:** a USD observation keeps the TRM of its own date forever. That is correct provenance, but two cards observed on different days use different rates (VAL reports the drift bound, FR-VAL-1).
 
 #### AD-CAT-3 — The TRM is stored with the source's validity and never invented
@@ -867,7 +868,7 @@ flowchart LR
 - **Binds:** `FxRate`; `FxSourceBreaker` (migrations `002_fx_source_breaker.sql` and `003_fx_source_breaker_version.sql`); job `trm-fetch` (`daily-morning`, plus the hourly tick); `catalog.fx.retry`; `catalog.fx.breaker`; `getFxRate`; `catalog/domain/breaker.ts`; FR-CAT-8; NFR-CAT-4; ADD-§6.
 - **Prevents:** overlapping rates; a weekend rate fabricated by copying; a request path waiting on the source; a float parse of `valor`; a source that keeps failing being called again by every tick, retry and concurrent caller; two instances probing a recovering source at once.
 - **Rule:**
-  1. `trm-fetch` is a no-op when a row already covers today's Bogotá date.
+  1. `trm-fetch` does not call the source for today when a row already covers today's Bogotá date. Once a day (any trigger but the tick, or a tick that just stored today's rate) it fills the days of the last 90 that no row covers from `FxRateSource.getRatesSince`, each rate stored under rule 4; that read is best effort and outside rule 7's breaker (decision log Impl-2 #68).
   2. Otherwise it calls `FxRateSource.getRateCovering(today)` through the breaker of rule 7. The adapter retries transport failures at most 3 times, inside that one breaker call.
   3. `valor` is parsed as a decimal string into centavos, rounded half-up.
   4. The row is inserted as delivered by the source (`validFrom`, `validTo`). An exclusion-constraint conflict with an identical row is treated as already stored. A conflict with a *different* value keeps the existing row and logs `FxRateSourceMismatch` for the admin (2.3).

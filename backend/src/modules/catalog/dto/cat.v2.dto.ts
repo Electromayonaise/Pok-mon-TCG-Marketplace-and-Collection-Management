@@ -39,6 +39,8 @@ export interface ObservedPriceDTO {
   usdCents: number | null;
   cop: Cop;
   observedAt: IsoInstant;
+  /** Decision log Impl-2 #68: the last time the source gave this same price, `observedAt` when it has not repeated it; freshness is measured from here. Always present on reads. */
+  confirmedAt?: IsoInstant;
   source: string;
   copDerivation: CopDerivation;
   fxRateDate: IsoDate | null;

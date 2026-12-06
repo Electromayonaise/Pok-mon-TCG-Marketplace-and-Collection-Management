@@ -20,6 +20,8 @@ interface TrmRow {
 
 const DATASET = '32sa-8pi3';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The most rows one range read asks for. */
+const RANGE_LIMIT = 400;
 
 export class DatosGovTrm implements FxRateSource {
   private readonly fetch: typeof fetch;
@@ -33,31 +35,46 @@ export class DatosGovTrm implements FxRateSource {
   }
 
   /** The TRM in force on `date` (a Bogotá calendar day); null when the dataset has none covering it yet. */
-  async getRateCovering(date: IsoDate): Promise<{ valor: string; validFrom: IsoDate; validTo: IsoDate; source: string } | null> {
+  async getRateCovering(date: IsoDate): Promise<TrmRate | null> {
     if (!DAY.test(date)) throw new Error(`DatosGovTrm: ${date} is no calendar date`);
     const day = `${date}T00:00:00.000`;
-    const params = new URLSearchParams({
-      $where: `vigenciadesde <= '${day}' AND vigenciahasta >= '${day}'`,
-      $order: 'vigenciadesde DESC',
-      $limit: '1',
-    });
+    const rows = await this.query({ $where: `vigenciadesde <= '${day}' AND vigenciahasta >= '${day}'`, $order: 'vigenciadesde DESC', $limit: '1' });
+    return rows[0] ? rate(rows[0]) : null;
+  }
+
+  /**
+   * Decision log Impl-2 #68: every TRM in force on or after `from`, oldest first. A rate covers one business day or a
+   * weekend with its holidays, so 90 days take about 65 rows; the limit leaves room for a year.
+   */
+  async getRatesSince(from: IsoDate): Promise<TrmRate[]> {
+    if (!DAY.test(from)) throw new Error(`DatosGovTrm: ${from} is no calendar date`);
+    const rows = await this.query({ $where: `vigenciahasta >= '${from}T00:00:00.000'`, $order: 'vigenciadesde ASC', $limit: String(RANGE_LIMIT) });
+    return rows.map(rate);
+  }
+
+  private async query(params: Record<string, string>): Promise<TrmRow[]> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (this.options.appToken) headers['X-App-Token'] = this.options.appToken;
     let response: Response;
     try {
-      response = await this.fetch(`${this.baseUrl}/resource/${DATASET}.json?${params}`, { headers, signal: AbortSignal.timeout(this.timeoutMs) });
+      response = await this.fetch(`${this.baseUrl}/resource/${DATASET}.json?${new URLSearchParams(params)}`, { headers, signal: AbortSignal.timeout(this.timeoutMs) });
     } catch (error) {
       throw Object.assign(new Error('datos.gov.co unreachable', { cause: error }), { code: 'TrmSourceUnavailable' });
     }
     if (!response.ok) throw Object.assign(new Error(`datos.gov.co answered ${response.status}`), { code: 'TrmSourceUnavailable' });
     const rows = (await response.json()) as TrmRow[];
-    const row = Array.isArray(rows) ? rows[0] : undefined;
-    if (!row) return null;
-    const validFrom = row.vigenciadesde?.slice(0, 10) ?? '';
-    const validTo = row.vigenciahasta?.slice(0, 10) ?? '';
-    if (row.valor === undefined || !DAY.test(validFrom) || !DAY.test(validTo)) {
-      throw Object.assign(new Error('datos.gov.co returned a malformed TRM row'), { code: 'TrmSourceMalformed' });
-    }
-    return { valor: String(row.valor), validFrom, validTo, source: `datos.gov.co/${DATASET}` };
+    return Array.isArray(rows) ? rows : [];
   }
+}
+
+type TrmRate = { valor: string; validFrom: IsoDate; validTo: IsoDate; source: string };
+
+/** One dataset row as the port gives it; a row without a value or with a malformed date is refused. */
+function rate(row: TrmRow): TrmRate {
+  const validFrom = row.vigenciadesde?.slice(0, 10) ?? '';
+  const validTo = row.vigenciahasta?.slice(0, 10) ?? '';
+  if (row.valor === undefined || !DAY.test(validFrom) || !DAY.test(validTo)) {
+    throw Object.assign(new Error('datos.gov.co returned a malformed TRM row'), { code: 'TrmSourceMalformed' });
+  }
+  return { valor: String(row.valor), validFrom, validTo, source: `datos.gov.co/${DATASET}` };
 }

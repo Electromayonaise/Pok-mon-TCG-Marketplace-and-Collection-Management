@@ -113,6 +113,16 @@ describe('series (AD-VAL-2 rule 5, VAL-3 Q1–Q2)', () => {
     expect(series([{ qty: 1n, acquiredAt: '2026-09-01', observations: [{ observedAt: '2026-09-30T04:00:00.000Z', cop: 1 }] }], 1, now)[0]!.stale).toBe(false);
   });
 
+  it('measures staleness from the last confirmation, as far as the day reached (decision log Impl-2 #68)', () => {
+    const held = (confirmedAt?: string) => series([{ qty: 1n, acquiredAt: '2026-09-01', observations: [{ observedAt: '2026-09-25T15:00:00.000Z', ...(confirmedAt ? { confirmedAt } : {}), cop: 5 }] }], 3, now).map((p) => p.stale);
+    expect(held()).toEqual([true, true, true]);
+    // Given again on 30 Sep at 10:00 Bogotá: the row stands for the span the price held, so every day up to it is fresh.
+    expect(held('2026-09-30T15:00:00.000Z')).toEqual([false, false, false]);
+    // Last given on 28 Sep at 10:00: 38 h before 29 Sep's end.
+    expect(held('2026-09-28T15:00:00.000Z')).toEqual([true, true, true]);
+    expect(held('2026-09-28T18:00:00.000Z')).toEqual([false, true, true]);
+  });
+
   it('puts an observation at exactly 05:00 UTC on the Bogotá day it starts, not the one before (close review)', () => {
     const points = series([{ qty: 1n, acquiredAt: '2026-09-01', observations: [
       { observedAt: '2026-09-28T15:00:00.000Z', cop: 10 }, { observedAt: '2026-09-30T05:00:00.000Z', cop: 20 },

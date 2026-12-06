@@ -27,7 +27,7 @@ Each module epic holds 3–6 stories. One is a dedicated **MEC** story, which ow
 
 Event subscribers never depend on their publisher's story. Payloads are shared-kernel types (AD-9), and each subscriber's tests deliver the event directly. The one subscriber whose publisher comes later, `listings`' commission projection (Story 5.5 ← Epic 8), is fail-closed until events arrive (AD-INV-3 rule 3).
 
-**Totals:** 13 epics and 72 stories. They bind 152 registry operations and 430 test ids, each to exactly one story, and trace 96/96 PRD FRs.
+**Totals:** 13 epics and 72 stories. They bind 152 registry operations and 431 test ids, each to exactly one story, and trace 96/96 PRD FRs.
 
 ### Story format
 
@@ -696,11 +696,11 @@ Ingest the card catalog with stable ids and serve reference prices that are alwa
 - **Binding invariants:** AD-CAT-2 — Observations immutable, aged at read (Append-only observations; `stale` computed); AD-CAT-3 — TRM never invented (`EXCLUDE` on validity ranges; no gap row); also cited by its clauses: AD-SYS-5, AD-SYS-6, AD-SYS-7
 - **Files:** `src/modules/catalog/application/cat.v2.ts` (`CatServiceV2.getPriceProvenance`, `CatServiceV2.getCardPriceHistory`, `CatServiceV2.fetchTrm`, `CatServiceV2.getFxRate`), `src/modules/catalog/ports/cat.v2.ts` (`CatRepository`), `src/modules/catalog/domain/cat.ts`, `src/modules/catalog/infra/pg.ts`
 - **Schema/DTO:** tables `"FxRate"`, `"FxSourceBreaker"`; DTOs `GetPriceProvenanceRequest` → `GetPriceProvenanceResponse`, `GetCardPriceHistoryRequest` → `GetCardPriceHistoryResponse`, `FetchTrmRequest` → `FetchTrmResponse`, `GetFxRateRequest` → `GetFxRateResponse`
-- **ATDD path:** `_bmad-output/test-artifacts/atdd/cat_contracts.test.ts` › `[CAT-3.Q1]`, `[CAT-3.Q4]`, `[CAT-3.Q5]`, `[CAT-3.P2]`, `[CAT-3.I1]`, `[S-FR-CAT-8.h]`, `[S-FR-CAT-8.f]`; `_bmad-output/test-artifacts/nfr/cat1_latency.test.ts` › `[NFR-CAT-1.provenance]`
+- **ATDD path:** `_bmad-output/test-artifacts/atdd/cat_contracts.test.ts` › `[CAT-3.Q1]`, `[CAT-3.Q4]`, `[CAT-3.Q5]`, `[CAT-3.P2]`, `[CAT-3.I1]`, `[S-FR-CAT-8.h]`, `[S-FR-CAT-8.f]`; `_bmad-output/test-artifacts/fitness/sys_fitness.test.ts` › `[SYS-R2.prices]`; `_bmad-output/test-artifacts/nfr/cat1_latency.test.ts` › `[NFR-CAT-1.provenance]`
 - **Gherkin:**
   - **Scenario (happy) — Given:** a card has a 30-day baseline of 40,000 and a latest observation of 45,000. **When:** Camila reads its provenance. **Then:** +12.50 % with the source and observation time; two sources at one instant give one stored row chosen by source order, never an average.
   - **Scenario (failure) — Given:** the latest observation is older than 36 h, there is no baseline, the id is unknown, or the TRM source is down. **When:** the read or the daily TRM fetch runs. **Then:** the price is labelled stale (`ReferencePriceStale`), the trend is null (`TrendNoBaseline`), `CatalogEntryNotFound` (404), or no FX row is written and today's rate is yesterday's, stale (`FxRateCarriedForward`).
-- **DoD:** the shared DoD, plus: the 8 bound tests pass, and `npm run gate:atdd-red:solu2` stays green with this story `done` in `sprint-status.yaml`.
+- **DoD:** the shared DoD, plus: the 9 bound tests pass, and `npm run gate:atdd-red:solu2` stays green with this story `done` in `sprint-status.yaml`.
 
 ### Story 4.5: Browse the catalog and answer neighbours' catalog queries
 

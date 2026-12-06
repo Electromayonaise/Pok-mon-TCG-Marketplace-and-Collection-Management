@@ -377,7 +377,7 @@ DSC and VAL own no tables. Their "R" coverage is a concurrency-safe, repeat-safe
   - Q2 `changePercentHundredths = changePercent(baseline.cop, latest.cop)`, by the ADD-§2.2 BigInt formula, rounded half away from zero. It is `null` when there is no baseline or `baseline.cop = 0`.
   - Q3 Zero writes; a read path. No audit.
   - Q4 Explanation:
-    - `freshness = 'stale'` when `now − observedAt > freshnessThresholdHours` (36), with a decision `{ outcome: 'stale', reasonCode: 'ReferencePriceStale', citations: [{ rule: 'FR-CAT-7', inputs: { observedAt, thresholdHours: 36 } }] }`;
+    - `freshness = 'stale'` when `now − confirmedAt > freshnessThresholdHours` (36), with a decision `{ outcome: 'stale', reasonCode: 'ReferencePriceStale', citations: [{ rule: 'FR-CAT-7', inputs: { observedAt, confirmedAt, thresholdHours: 36 } }] }`. Decision log Impl-2 #68: `confirmedAt` is the last time the source gave the same price (at most `now`; `observedAt` when it never repeated it);
     - no baseline → the trend decision is `TrendNoBaseline`, citing `{ rule: 'FR-CAT-6', inputs: { periodStart } }`;
     - no observation at all → `lastTransactionReference: null`, `freshness: null`.
   - Q-fail P2 throws before any read result is returned. Nothing changes.

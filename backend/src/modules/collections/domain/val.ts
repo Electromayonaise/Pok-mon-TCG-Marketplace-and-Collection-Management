@@ -111,7 +111,8 @@ export function bogotaDayStart(date: string): number {
 export interface HistoryEntry {
   qty: bigint;
   acquiredAt: string;
-  observations: readonly { observedAt: string; cop: number }[];
+  /** Decision log Impl-2 #68: `confirmedAt` is the last time the source gave the same price; absent, `observedAt`. */
+  observations: readonly { observedAt: string; confirmedAt?: string; cop: number }[];
 }
 
 export interface HistoryPoint { date: string; valueCop: bigint; stale: boolean }
@@ -121,7 +122,8 @@ export interface HistoryPoint { date: string; valueCop: bigint; stale: boolean }
  * today − days + 1)` to today. A day's value sums `cop × qty` over the entries acquired on or before it whose card has
  * an observation before the next day starts (at or before `now` for today): the last price carried forward, never
  * interpolated. Of two observations at one instant, the first by `(source, id)` counts, as in VAL-1's as-of read. A point is
- * stale when a price it sums is older than 36 h at the day's end (`now` for today). No priced entry → no point.
+ * stale when a price it sums was last confirmed more than 36 h before the day's end (`now` for today); decision log
+ * Impl-2 #68: confirmed means given again by the source, so a repeated price stays fresh. No priced entry → no point.
  */
 export function series(entries: readonly HistoryEntry[], days: number, now: Date): HistoryPoint[] {
   const priced = entries.filter((e) => e.observations.length > 0).map((e) => ({ ...e, times: e.observations.map((o) => Date.parse(o.observedAt)), next: 0 }));
@@ -144,8 +146,10 @@ export function series(entries: readonly HistoryEntry[], days: number, now: Date
       // The observations come oldest first by (observedAt, source, id): step back to the first of a same-instant tie.
       let i = e.next - 1;
       while (i > 0 && e.times[i - 1] === e.times[i]) i--;
-      valueCop += BigInt(e.observations[i]!.cop) * e.qty;
-      if (end - e.times[i]! > FRESHNESS_MS) stale = true;
+      const o = e.observations[i]!;
+      valueCop += BigInt(o.cop) * e.qty;
+      const confirmed = Math.min(o.confirmedAt === undefined ? e.times[i]! : Date.parse(o.confirmedAt), end);
+      if (end - confirmed > FRESHNESS_MS) stale = true;
     }
     points.push({ date, valueCop, stale });
   }

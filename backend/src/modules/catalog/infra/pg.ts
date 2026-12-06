@@ -8,7 +8,7 @@ import type { CuidId, IsoDate, IsoInstant } from '../../../shared-kernel/types.j
 import type { Breaker, BreakerState } from '../domain/breaker.js';
 import type { RunKey } from '../domain/cat.js';
 import type { BrowseCatalogResponse, CatalogEntryDTO, CatalogFilters, FeedRunDTO, ObservedPriceDTO, ValidFeedRow } from '../dto/cat.v2.dto.js';
-import type { BatchCounts, CatRepository, FeedRunStatus, FxRateRow, LockedBreaker, ObservationRow, QuarantineListRow, QuarantineRow, RunState, StoredEntry } from '../ports/cat.v2.js';
+import type { BatchCounts, CatRepository, FeedRunStatus, FxRateRow, LockedBreaker, ObservationRow, QuarantineListRow, QuarantineRow, RunState, StoredEntry, StoredPrice } from '../ports/cat.v2.js';
 import type { ReferencePriceDTO } from '../dto/cat.dto.js';
 import type { ICatalogEntryRepository, IFeedRunRepository, IReferencePriceRepository } from '../ports/cat.js';
 
@@ -53,16 +53,16 @@ const runState = (r: RunRow): RunState => ({ ...r, startedAt: r.startedAt.toISOS
  * rule 5). Decision log Impl-2 #57: the TRM the row names and its euros with their ECB rate ride along, so a client can
  * explain the COP figure. Unqualified, so the list works over any relation with the observation's columns.
  */
-const OBSERVED_COLUMNS = `"usdCents"::text AS "usdCents", cop::text AS cop, "observedAt", source, "copDerivation", "fxRateDate"::text AS "fxRateDate",
+const OBSERVED_COLUMNS = `"usdCents"::text AS "usdCents", cop::text AS cop, "observedAt", coalesce("confirmedAt", "observedAt") AS "confirmedAt", source, "copDerivation", "fxRateDate"::text AS "fxRateDate",
   (SELECT f."copPerUsdCentavos"::text FROM "FxRate" f WHERE f."validFrom" = "fxRateDate") AS "copPerUsdCentavos",
   "eurCents"::text AS "eurCents", "usdPerEurMicros"::text AS "usdPerEurMicros", "eurRateDate"::text AS "eurRateDate"`;
 type ObservedRow = {
-  usdCents: string | null; cop: string; observedAt: Date; source: string; copDerivation: ObservedPriceDTO['copDerivation']; fxRateDate: string | null;
+  usdCents: string | null; cop: string; observedAt: Date; confirmedAt: Date; source: string; copDerivation: ObservedPriceDTO['copDerivation']; fxRateDate: string | null;
   copPerUsdCentavos: string | null; eurCents: string | null; usdPerEurMicros: string | null; eurRateDate: string | null;
 };
 const num = (v: string | null): number | null => (v === null ? null : Number(v));
 const observed = (r: ObservedRow): ObservedPriceDTO => ({
-  usdCents: num(r.usdCents), cop: Number(r.cop), observedAt: r.observedAt.toISOString(),
+  usdCents: num(r.usdCents), cop: Number(r.cop), observedAt: r.observedAt.toISOString(), confirmedAt: r.confirmedAt.toISOString(),
   source: r.source, copDerivation: r.copDerivation, fxRateDate: r.fxRateDate, copPerUsdCentavos: num(r.copPerUsdCentavos),
   eurCents: num(r.eurCents), usdPerEurMicros: num(r.usdPerEurMicros), eurRateDate: r.eurRateDate,
 });
@@ -557,6 +557,15 @@ export class PgCatRepository implements CatRepository {
     return true;
   }
 
+  async uncoveredFxDays(tx: Tx, from: IsoDate, to: IsoDate): Promise<number> {
+    const { rows } = await tx.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM generate_series($1::date, $2::date, interval '1 day') AS d(day)
+       WHERE NOT EXISTS (SELECT 1 FROM "FxRate" f WHERE f."validFrom" <= d.day::date AND f."validTo" >= d.day::date)`,
+      [from, to],
+    );
+    return rows[0]!.n;
+  }
+
   async readOverlappingRate(tx: Tx, validFrom: IsoDate, validTo: IsoDate): Promise<(FxRateRow & { id: CuidId }) | null> {
     const { rows } = await tx.query<FxRow & { id: CuidId }>(
       `SELECT id, ${FX_COLUMNS} FROM "FxRate" WHERE daterange("validFrom", "validTo", '[]') && daterange($1::date, $2::date, '[]') ORDER BY "validFrom" LIMIT 1`,
@@ -624,6 +633,60 @@ export class PgCatRepository implements CatRepository {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT ("catalogEntryId", source, "observedAt") DO NOTHING`,
       [o.id, o.catalogEntryId, o.source, o.observedAt, o.usdCents, o.cop, o.copDerivation, o.fxRateDate, o.runId, now, o.eur?.eurCents ?? null, o.eur?.usdPerEurMicros ?? null, o.eur?.rateDate ?? null],
     );
+  }
+
+  async latestStoredPrices(tx: Tx, ids: CuidId[]): Promise<StoredPrice[]> {
+    const { rows } = await tx.query<{
+      id: CuidId; catalogEntryId: CuidId; source: string; observedAt: Date; confirmedAt: Date | null;
+      usdCents: string | null; cop: string; eurCents: string | null; copDerivation: StoredPrice['copDerivation'];
+    }>(
+      `SELECT DISTINCT ON ("catalogEntryId", source) id, "catalogEntryId", source, "observedAt", "confirmedAt",
+         "usdCents"::text AS "usdCents", cop::text AS cop, "eurCents"::text AS "eurCents", "copDerivation"
+       FROM "ReferencePriceObservation" WHERE "catalogEntryId" = ANY($1) ORDER BY "catalogEntryId", source, "observedAt" DESC, id DESC`,
+      [ids],
+    );
+    return rows.map((r) => ({
+      id: r.id, catalogEntryId: r.catalogEntryId, source: r.source, observedAt: r.observedAt.toISOString(), confirmedAt: r.confirmedAt?.toISOString() ?? null,
+      usdCents: num(r.usdCents), cop: Number(r.cop), eurCents: num(r.eurCents), copDerivation: r.copDerivation,
+    }));
+  }
+
+  async confirmObservations(tx: Tx, rows: { id: CuidId; confirmedAt: IsoInstant }[]): Promise<void> {
+    if (rows.length === 0) return;
+    await tx.query(
+      `UPDATE "ReferencePriceObservation" r SET "confirmedAt" = greatest(coalesce(r."confirmedAt", r."observedAt"), v.at)
+       FROM unnest($1::text[], $2::timestamptz[]) AS v(id, at) WHERE r.id = v.id`,
+      [rows.map((r) => r.id), rows.map((r) => r.confirmedAt)],
+    );
+  }
+
+  async pruneReferencePrices(tx: Tx, dailyUntil: IsoInstant, weeklyUntil: IsoInstant): Promise<{ deleted: number; extended: number }> {
+    // Weeks and months are Bogotá's (Monday-led weeks), as the price chart draws them; a week that spans two months keeps
+    // its last price of each, so both the weekly and the monthly chart read the same series as before.
+    const { rows } = await tx.query<{ deleted: number; extended: number }>(
+      `WITH cand AS (
+         SELECT id, "catalogEntryId" AS e, source AS s, "observedAt" AS t, coalesce("confirmedAt", "observedAt") AS c,
+           row_number() OVER (
+             PARTITION BY "catalogEntryId", source,
+               CASE WHEN "observedAt" >= $2 THEN date_trunc('week', "observedAt" AT TIME ZONE 'America/Bogota') END,
+               date_trunc('month', "observedAt" AT TIME ZONE 'America/Bogota')
+             ORDER BY "observedAt" DESC, id DESC) AS last_in_bucket,
+           row_number() OVER (PARTITION BY "catalogEntryId", source ORDER BY "observedAt", id) AS first_ever
+         FROM "ReferencePriceObservation" WHERE "observedAt" < $1
+       ),
+       marked AS (SELECT *, (last_in_bucket = 1 OR first_ever = 1) AS keep FROM cand),
+       carried AS (SELECT *, max(CASE WHEN keep THEN t END) OVER (PARTITION BY e, s ORDER BY t, id) AS kept_t FROM marked),
+       bump AS (SELECT e, s, kept_t, max(c) AS c FROM carried WHERE NOT keep GROUP BY e, s, kept_t),
+       upd AS (
+         UPDATE "ReferencePriceObservation" r SET "confirmedAt" = b.c FROM bump b
+         WHERE r."catalogEntryId" = b.e AND r.source = b.s AND r."observedAt" = b.kept_t AND b.c > coalesce(r."confirmedAt", r."observedAt")
+         RETURNING 1
+       ),
+       del AS (DELETE FROM "ReferencePriceObservation" r USING carried d WHERE r.id = d.id AND NOT d.keep RETURNING 1)
+       SELECT (SELECT count(*) FROM del)::int AS deleted, (SELECT count(*) FROM upd)::int AS extended`,
+      [dailyUntil, weeklyUntil],
+    );
+    return rows[0]!;
   }
 
   async lockFxSourceBreaker(tx: Tx, now: IsoInstant): Promise<LockedBreaker> {

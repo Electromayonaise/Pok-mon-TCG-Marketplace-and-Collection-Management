@@ -242,7 +242,7 @@ export default {
         {
           title: 'Never fabricate a price', kind: 'Failure-state',
           as: 'As Camila, I want every reference price to be a stored observation with its age, so that I never see an invented price (NFR-CAT-3).',
-          ops: ['CAT-3', 'CAT-3.history', 'S-FR-CAT-8.fetch', 'S-FR-CAT-8.rate'], tests: ['CAT-3.Q1', 'CAT-3.Q4', 'CAT-3.Q5', 'CAT-3.P2', 'CAT-3.I1', 'S-FR-CAT-8.h', 'S-FR-CAT-8.f', 'NFR-CAT-1.provenance'], depends: ['4.2'],
+          ops: ['CAT-3', 'CAT-3.history', 'S-FR-CAT-8.fetch', 'S-FR-CAT-8.rate'], tests: ['CAT-3.Q1', 'CAT-3.Q4', 'CAT-3.Q5', 'CAT-3.P2', 'CAT-3.I1', 'SYS-R2.prices', 'S-FR-CAT-8.h', 'S-FR-CAT-8.f', 'NFR-CAT-1.provenance'], depends: ['4.2'],
           happy: ['a card has a 30-day baseline of 40,000 and a latest observation of 45,000.', 'Camila reads its provenance.', '+12.50 % with the source and observation time; two sources at one instant give one stored row chosen by source order, never an average.'],
           failure: ['the latest observation is older than 36 h, there is no baseline, the id is unknown, or the TRM source is down.', 'the read or the daily TRM fetch runs.', 'the price is labelled stale (`ReferencePriceStale`), the trend is null (`TrendNoBaseline`), `CatalogEntryNotFound` (404), or no FX row is written and today\'s rate is yesterday\'s, stale (`FxRateCarriedForward`).'],
         },

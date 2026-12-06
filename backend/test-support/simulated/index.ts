@@ -181,7 +181,7 @@ export type FxFault = 'none' | 'down' | 'mismatch';
 export class FixtureFxRateSource implements FxRateSource {
   fault: FxFault = 'none';
   calls = 0;
-  constructor(private readonly rates: { valor: string; validFrom: string; validTo: string }[]) {}
+  constructor(protected readonly rates: { valor: string; validFrom: string; validTo: string }[]) {}
   async getRateCovering(date: string) {
     this.calls += 1;
     if (this.fault === 'down') return null;
@@ -189,6 +189,20 @@ export class FixtureFxRateSource implements FxRateSource {
     if (!r) return null;
     const valor = this.fault === 'mismatch' ? plusOnePeso(r.valor) : r.valor;
     return { valor, validFrom: r.validFrom, validTo: r.validTo, source: 'datos.gov.co/32sa-8pi3 (fixture)' };
+  }
+}
+
+/** Decision log Impl-2 #68: a TRM source that also answers the range read fetchTrm fills the last 90 days from. */
+export class FixtureFxRangeSource extends FixtureFxRateSource {
+  rangeCalls: string[] = [];
+  rangeFault: 'none' | 'down' = 'none';
+  async getRatesSince(from: string) {
+    this.rangeCalls.push(from);
+    if (this.rangeFault === 'down') throw Object.assign(new Error('datos.gov.co unreachable'), { code: 'TrmSourceUnavailable' });
+    return this.rates
+      .filter((r) => r.validTo >= from)
+      .sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+      .map((r) => ({ valor: this.fault === 'mismatch' ? plusOnePeso(r.valor) : r.valor, validFrom: r.validFrom, validTo: r.validTo, source: 'datos.gov.co/32sa-8pi3 (fixture)' }));
   }
 }
 

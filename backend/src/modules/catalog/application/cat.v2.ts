@@ -59,10 +59,10 @@ import type { CuidId, IsoDate, IsoInstant } from '../../../shared-kernel/types.j
 import { DomainError } from '../../../shared-kernel/errors.js';
 import { admit, CLOSED_BREAKER, record, TRM_BREAKER_POLICY, type Breaker } from '../domain/breaker.js';
 import {
-  bogotaDate, changePercent, copFromUsd, decodeQuarantineCursor, decodeRunCursor, diffAttributes, encodeQuarantineCursor, encodeRunCursor, isStale, numberSort, observedAtOf, parseTrm, parseUsdPerEur, usdFromEur, validateRow, type FeedRowEurPrice, type FeedRowPrice,
+  bogotaDate, changePercent, copFromUsd, decodeQuarantineCursor, decodeRunCursor, diffAttributes, encodeQuarantineCursor, encodeRunCursor, confirmedAsOf, isStale, numberSort, observedAtOf, parseTrm, parseUsdPerEur, repeatsPrice, usdFromEur, validateRow, type FeedRowEurPrice, type FeedRowPrice,
 } from '../domain/cat.js';
 import type { PriceProvenanceDTO, ValidFeedRow } from '../dto/cat.v2.dto.js';
-import type { BatchCounts, LockedBreaker, RunState } from '../ports/cat.v2.js';
+import type { BatchCounts, LockedBreaker, ObservationRow, RunState } from '../ports/cat.v2.js';
 
 const raise = raiserFor('catalog');
 
@@ -81,6 +81,11 @@ const QUARANTINE_PAGE = 50;
 
 /** FR-CAT-7: the freshness threshold (configuration, default 36). */
 const FRESHNESS_HOURS = 36;
+/** Decision log Impl-2 #68: reference prices are kept daily for 30 days, then weekly to 90 days, then monthly. */
+const PRICE_DAILY_DAYS = 30;
+const PRICE_WEEKLY_DAYS = 90;
+/** Decision log Impl-2 #68: fetchTrm fills the TRM gaps of this many days, today included. */
+const TRM_BACKFILL_DAYS = 90;
 /** P1 of CAT-3 and of the batch ports: at most 500 ids. */
 const MAX_IDS = 500;
 const DAY_MS = 86_400_000;
@@ -254,12 +259,12 @@ export class CatServiceV2 implements CatV2UseCases {
         const at = clock.now();
         const now = at.toISOString();
         if (!(await repo.renewLease(tx, runId, token, now, plus(at, LEASE_MS)))) return 'lost' as const;
-        const counts = await this.applyBatch(tx, runId, source, batch.rows, now);
+        const { counts, prices } = await this.applyBatch(tx, runId, source, batch.rows, now);
         const next = cursor + batch.rows.length;
         await repo.advanceRun(tx, runId, token, next, counts, batch.done, now);
         await this.deps.audit.record(tx, {
           ...actor, module: 'catalog', action: 'catalog.feedBatch.applied',
-          aggregateType: 'FeedIngestionRun', aggregateId: runId, decisionCode: null, data: { cursor: next, ...counts }, at: now,
+          aggregateType: 'FeedIngestionRun', aggregateId: runId, decisionCode: null, data: { cursor: next, ...counts, ...prices }, at: now,
         });
         return next;
       });
@@ -267,6 +272,7 @@ export class CatServiceV2 implements CatV2UseCases {
       cursor = outcome;
       if (batch.done) {
         await this.assignImageTwins(runId, actor);
+        await this.pruneReferencePrices(runId, actor);
         return { done: true, status: 'Completed', cursor };
       }
       if (clock.now().getTime() - started.getTime() >= CONTINUE_BUDGET_MS) {
@@ -303,6 +309,27 @@ export class CatServiceV2 implements CatV2UseCases {
         ...actor, module: 'catalog', action: 'catalog.imageTwins.assigned',
         aggregateType: 'FeedIngestionRun', aggregateId: runId, decisionCode: null,
         data: { ...result, products, ...(catalogError ? { productCatalogError: catalogError } : {}) }, at: now,
+      });
+    });
+  }
+
+  /**
+   * Decision log Impl-2 #68: after a completed run, the reference prices older than 30 days are thinned to the chart's
+   * resolution: the last price of each week (and of each month, where a week spans two) up to 90 days back, the last of
+   * each month before, and each card's first price per source. A dropped row's confirmation moves to the kept row before
+   * it, so a valuation day it covered does not turn stale. One audit with the counts; a completed run stays completed.
+   */
+  private async pruneReferencePrices(runId: CuidId, actor: RunActor): Promise<void> {
+    const { repo, transactions, clock, audit } = this.deps;
+    await transactions.run(async (tx) => {
+      const at = clock.now();
+      const now = at.toISOString();
+      const dailyUntil = plus(at, -PRICE_DAILY_DAYS * DAY_MS);
+      const weeklyUntil = plus(at, -PRICE_WEEKLY_DAYS * DAY_MS);
+      const result = await repo.pruneReferencePrices(tx, dailyUntil, weeklyUntil);
+      await audit.record(tx, {
+        ...actor, module: 'catalog', action: 'catalog.referencePrices.pruned',
+        aggregateType: 'FeedIngestionRun', aggregateId: runId, decisionCode: null, data: { ...result, dailyUntil, weeklyUntil }, at: now,
       });
     });
   }
@@ -349,10 +376,20 @@ export class CatServiceV2 implements CatV2UseCases {
     return failed ? { done: true, status: 'Failed', cursor } : this.stateOf(runId);
   }
 
-  /** AD-CAT-1 rule 3 for one batch: validate, quarantine or upsert, and store each price once (AD-CAT-2 rules 1–2). */
-  private async applyBatch(tx: Tx, runId: CuidId, source: string, rows: { rowNumber: number; row: FeedSourceRow }[], now: IsoInstant): Promise<BatchCounts> {
+  /**
+   * AD-CAT-1 rule 3 for one batch: validate, quarantine or upsert, and store each price once (AD-CAT-2 rules 1–2).
+   * Decision log Impl-2 #68: a price is stored when it changed; a repeat confirms the stored row.
+   */
+  private async applyBatch(
+    tx: Tx, runId: CuidId, source: string, rows: { rowNumber: number; row: FeedSourceRow }[], now: IsoInstant,
+  ): Promise<{ counts: BatchCounts; prices: { pricesStored: number; pricesConfirmed: number } }> {
     const { repo, ids } = this.deps;
     const counts = { ...NO_COUNTS };
+    const readings: ObservationRow[] = [];
+    const keep = (reading: ObservationRow | null) => {
+      if (reading === null) counts.deferredNoFx++;
+      else readings.push(reading);
+    };
     const sets = await repo.readSetIds(tx);
     const rates = new Map<string, { copPerUsdCentavos: number; validFrom: string } | null>();
     const rateAt = async (observedAt: string) => {
@@ -390,56 +427,86 @@ export class CatServiceV2 implements CatV2UseCases {
         products.push({ externalKey: verdict.row.externalKey, productId });
       }
       if (verdict.price !== null && result.outcome !== 'quarantinedKindChanged') {
-        if (!(await this.storePrice(tx, result.catalogEntryId, verdict.price, verdict.price.source ?? source, runId, now, rateAt))) counts.deferredNoFx++;
+        keep(await this.priceReading(result.catalogEntryId, verdict.price, verdict.price.source ?? source, runId, rateAt));
       }
       if (verdict.eurPrice !== undefined && result.outcome !== 'quarantinedKindChanged') {
-        if (!(await this.storeEurPrice(tx, result.catalogEntryId, verdict.eurPrice, runId, now, rateAt, eurRateAt))) counts.deferredNoFx++;
+        keep(await this.eurPriceReading(result.catalogEntryId, verdict.eurPrice, runId, rateAt, eurRateAt));
       }
     }
     // Decision log Impl-2 #64: the Cardmarket product is a link to another catalog, like the twin: no revision.
     await repo.linkProducts(tx, products);
-    return counts;
+    return { counts, prices: await this.storeReadings(tx, readings, now) };
   }
 
-  /** AD-CAT-2 rules 1–2: a COP price is stored as delivered; a USD-only one is converted once, or deferred without a TRM. */
-  private async storePrice(
-    tx: Tx, catalogEntryId: CuidId, price: FeedRowPrice, source: string, runId: CuidId, now: IsoInstant,
+  /**
+   * Decision log Impl-2 #68: each reading against the latest stored price of its card and source. A repeat moves that
+   * row's `confirmedAt` forward; a changed price, or a card's first, is a new row. Readings are taken in order, so a
+   * batch that reads one card and source twice compares the second with the first.
+   */
+  private async storeReadings(tx: Tx, readings: ObservationRow[], now: IsoInstant): Promise<{ pricesStored: number; pricesConfirmed: number }> {
+    const { repo } = this.deps;
+    if (readings.length === 0) return { pricesStored: 0, pricesConfirmed: 0 };
+    const key = (catalogEntryId: string, source: string) => `${catalogEntryId}\u0000${source}`;
+    const latest = new Map((await repo.latestStoredPrices(tx, [...new Set(readings.map((r) => r.catalogEntryId))])).map((p) => [key(p.catalogEntryId, p.source), p]));
+    const confirmations = new Map<CuidId, IsoInstant>();
+    let pricesStored = 0;
+    for (const reading of readings) {
+      const k = key(reading.catalogEntryId, reading.source);
+      const comparable = { ...reading, eurCents: reading.eur?.eurCents ?? null };
+      const stored = latest.get(k);
+      if (stored !== undefined && repeatsPrice(stored, comparable)) {
+        const confirmedAt = stored.confirmedAt !== null && Date.parse(stored.confirmedAt) > Date.parse(reading.observedAt) ? stored.confirmedAt : reading.observedAt;
+        confirmations.set(stored.id, confirmedAt);
+        latest.set(k, { ...stored, confirmedAt });
+        continue;
+      }
+      await repo.insertObservation(tx, reading, now);
+      pricesStored++;
+      if (stored === undefined || Date.parse(reading.observedAt) > Date.parse(stored.observedAt)) {
+        latest.set(k, { ...comparable, id: reading.id, catalogEntryId: reading.catalogEntryId, source: reading.source, confirmedAt: null });
+      }
+    }
+    await repo.confirmObservations(tx, [...confirmations].map(([id, confirmedAt]) => ({ id, confirmedAt })));
+    return { pricesStored, pricesConfirmed: confirmations.size };
+  }
+
+  /** AD-CAT-2 rules 1–2: a COP price is kept as delivered; a USD-only one is converted once, or deferred (null) without a TRM. */
+  private async priceReading(
+    catalogEntryId: CuidId, price: FeedRowPrice, source: string, runId: CuidId,
     rateAt: (observedAt: string) => Promise<{ copPerUsdCentavos: number; validFrom: string } | null>,
-  ): Promise<boolean> {
+  ): Promise<ObservationRow | null> {
     let cop = price.cop;
     let fxRateDate: string | null = null;
     if (cop === null) {
       const rate = await rateAt(price.observedAt);
-      if (rate === null) return false;
+      if (rate === null) return null;
       cop = copFromUsd(price.usdCents!, rate.copPerUsdCentavos);
       fxRateDate = rate.validFrom;
     }
-    await this.deps.repo.insertObservation(tx, {
+    return {
       id: this.deps.ids.next(), catalogEntryId, source, observedAt: price.observedAt, usdCents: price.usdCents, cop,
       copDerivation: fxRateDate === null ? 'sourceNative' : 'fxDerived', fxRateDate, runId,
-    }, now);
-    return true;
+    };
   }
 
   /**
    * Decision log Impl-2 #54: a euro price is converted to USD at the ECB rate of its Bogotá date (else the latest earlier
-   * business day's), then to COP at the TRM, each rounded once; both rates stay on the row. Deferred without either rate.
+   * business day's), then to COP at the TRM, each rounded once; both rates stay on the row. Deferred (null) without either rate.
    */
-  private async storeEurPrice(
-    tx: Tx, catalogEntryId: CuidId, price: FeedRowEurPrice, runId: CuidId, now: IsoInstant,
+  private async eurPriceReading(
+    catalogEntryId: CuidId, price: FeedRowEurPrice, runId: CuidId,
     rateAt: (observedAt: string) => Promise<{ copPerUsdCentavos: number; validFrom: string } | null>,
     eurRateAt: (observedAt: string) => Promise<EurRate>,
-  ): Promise<boolean> {
+  ): Promise<ObservationRow | null> {
     const eur = await eurRateAt(price.observedAt);
     const trm = await rateAt(price.observedAt);
-    if (eur === null || trm === null) return false;
+    if (eur === null || trm === null) return null;
     const usdCents = usdFromEur(price.eurCents, eur.usdPerEurMicros);
-    await this.deps.repo.insertObservation(tx, {
+    return {
       id: this.deps.ids.next(), catalogEntryId, source: price.source, observedAt: price.observedAt, usdCents,
       cop: copFromUsd(usdCents, trm.copPerUsdCentavos), copDerivation: 'fxDerived', fxRateDate: trm.validFrom, runId,
       eur: { eurCents: price.eurCents, usdPerEurMicros: eur.usdPerEurMicros, rateDate: eur.rateDate },
-    }, now);
-    return true;
+    };
   }
 
   /**
@@ -590,8 +657,10 @@ export class CatServiceV2 implements CatV2UseCases {
         let freshness: PriceProvenanceDTO['freshness'] = null;
         let decision = explained('allowed', 'ReferencePriceMissing', 'FR-CAT-5', { catalogEntryId }, now);
         if (last !== null) {
-          const inputs = { observedAt: last.observedAt, thresholdHours: FRESHNESS_HOURS };
-          freshness = isStale(last.observedAt, now, FRESHNESS_HOURS) ? 'stale' : 'fresh';
+          // Decision log Impl-2 #68: measured from the last time the source gave this price, not from when it first did.
+          const confirmedAt = confirmedAsOf(last, now);
+          const inputs = { observedAt: last.observedAt, confirmedAt, thresholdHours: FRESHNESS_HOURS };
+          freshness = isStale(confirmedAt, now, FRESHNESS_HOURS) ? 'stale' : 'fresh';
           decision = freshness === 'stale'
             ? explained('stale', 'ReferencePriceStale', 'FR-CAT-7', inputs, now)
             : explained('allowed', 'ReferencePriceFresh', 'FR-CAT-7', inputs, now);
@@ -622,9 +691,70 @@ export class CatServiceV2 implements CatV2UseCases {
    * no write, and `getFxRate` keeps carrying the last stored rate forward.
    */
   async fetchTrm(input: FetchTrmRequest): Promise<FetchTrmResponse> {
-    const { repo, transactions, clock, ids, audit, fx } = this.deps;
-    const now = clock.now().toISOString();
+    const now = this.deps.clock.now().toISOString();
     const today = bogotaDate(now);
+    const response = await this.fetchTodaysTrm(input, now, today);
+    // Decision log Impl-2 #68: once a day, or when today's rate was just stored, the source fills the last 90 days' gaps.
+    if (response.outcome !== 'sourceUnavailable' && response.outcome !== 'circuitOpen' && (input.trigger !== 'tick' || response.outcome === 'stored')) {
+      await this.backfillTrm(input, now, today);
+    }
+    return response;
+  }
+
+  /**
+   * Decision log Impl-2 #68: the days of the last 90 that no stored TRM covers are read from the source's range, each rate
+   * stored through the same overlap rule as today's: a rate that differs from a stored one keeps the stored row and is
+   * audited. Prices of those days were deferred or converted at an older TRM; this lets a fresh database price them.
+   * Best effort: a source error leaves the gaps for the next day and touches neither the breaker nor the response.
+   */
+  private async backfillTrm(input: FetchTrmRequest, now: IsoInstant, today: IsoDate): Promise<void> {
+    const { repo, transactions, ids, audit, fx } = this.deps;
+    if (!fx.getRatesSince) return;
+    const from = bogotaDate(new Date(Date.parse(`${today}T12:00:00.000Z`) - (TRM_BACKFILL_DAYS - 1) * DAY_MS));
+    if ((await transactions.run((tx) => repo.uncoveredFxDays(tx, from, today), { readOnly: true })) === 0) return;
+    let delivered: Awaited<ReturnType<NonNullable<typeof fx.getRatesSince>>>;
+    try {
+      delivered = await fx.getRatesSince(from);
+    } catch (error) {
+      if (error instanceof NotImplementedError) throw error;
+      return;
+    }
+    await transactions.run(async (tx) => {
+      let stored = 0;
+      let mismatches = 0;
+      for (const rate of delivered) {
+        const centavos = parseTrm(rate.valor);
+        if (centavos === null || !isIsoDate(rate.validFrom) || !isIsoDate(rate.validTo) || rate.validFrom > rate.validTo || rate.validTo < from) continue;
+        const row = { copPerUsdCentavos: centavos, validFrom: rate.validFrom, validTo: rate.validTo };
+        if (await repo.insertFxRate(tx, { ...row, id: ids.next(), source: rate.source }, now)) {
+          stored++;
+          continue;
+        }
+        const kept = await repo.readOverlappingRate(tx, row.validFrom, row.validTo);
+        if (kept === null || (kept.copPerUsdCentavos === row.copPerUsdCentavos && kept.validFrom === row.validFrom && kept.validTo === row.validTo)) continue;
+        mismatches++;
+        await audit.record(tx, {
+          actorId: null, actorKind: 'system', module: 'catalog', action: 'catalog.fxRate.sourceMismatch',
+          aggregateType: 'FxRate', aggregateId: kept.id, decisionCode: 'FxRateSourceMismatch',
+          data: {
+            ...row, storedCopPerUsdCentavos: kept.copPerUsdCentavos, storedValidFrom: kept.validFrom, storedValidTo: kept.validTo,
+            trigger: input.trigger, backfill: true,
+          },
+          at: now,
+        });
+      }
+      if (stored === 0 && mismatches === 0) return;
+      await audit.record(tx, {
+        actorId: null, actorKind: 'system', module: 'catalog', action: 'catalog.fxRate.backfilled',
+        aggregateType: 'FxRate', aggregateId: today, decisionCode: null,
+        data: { from, to: today, delivered: delivered.length, stored, mismatches, trigger: input.trigger }, at: now,
+      });
+    });
+  }
+
+  /** S-FR-CAT-8.fetch for today: the stored rate, else the source's, through the breaker (AD-CAT-3, Story 4.6). */
+  private async fetchTodaysTrm(input: FetchTrmRequest, now: IsoInstant, today: IsoDate): Promise<FetchTrmResponse> {
+    const { repo, transactions, ids, audit, fx } = this.deps;
     const rule = 'FR-CAT-8';
     if ((await transactions.run((tx) => repo.readRateCovering(tx, today))) !== null) {
       return { outcome: 'alreadyCovered', decision: explained('allowed', 'FxRateAlreadyCovered', rule, { today, trigger: input.trigger }, now) };
@@ -770,7 +900,7 @@ export class CatServiceV2 implements CatV2UseCases {
     return {
       prices: ids.map((catalogEntryId) => {
         const price = latest.get(catalogEntryId) ?? null;
-        return { catalogEntryId, price, stale: price !== null && isStale(price.observedAt, asOf, FRESHNESS_HOURS) };
+        return { catalogEntryId, price, stale: price !== null && isStale(confirmedAsOf(price, asOf), asOf, FRESHNESS_HOURS) };
       }),
     };
   }

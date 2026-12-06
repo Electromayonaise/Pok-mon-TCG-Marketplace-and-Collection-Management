@@ -2,7 +2,7 @@
 // COP conversion, the Bogotá date, the CAT-2 attribute diff and the runs cursor; the ADD-§2.2
 // change percentage, the FR-CAT-7 staleness boundary and the ADD-§6 TRM parse.
 import { describe, expect, it } from 'vitest';
-import { bogotaDate, changePercent, copFromUsd, isStale, observedAtOf, parseTrm, parseUsdPerEur, usdFromEur, decodeQuarantineCursor, decodeRunCursor, encodeQuarantineCursor, diffAttributes, encodeRunCursor, numberSort, validateRow, type RawFeedRow } from './domain/cat.js';
+import { bogotaDate, changePercent, confirmedAsOf, copFromUsd, isStale, repeatsPrice, observedAtOf, parseTrm, parseUsdPerEur, usdFromEur, decodeQuarantineCursor, decodeRunCursor, encodeQuarantineCursor, diffAttributes, encodeRunCursor, numberSort, validateRow, type RawFeedRow } from './domain/cat.js';
 
 const NOW = '2026-10-01T15:00:00.000Z';
 const row = (o: RawFeedRow = {}): RawFeedRow => ({ externalKey: 'sv1-025', setCode: 'SV1', number: '025', name: 'Pikachu', kind: 'card', eraCode: 'SV', ...o });
@@ -153,5 +153,40 @@ describe('observedAtOf (AD-CAT-2 rule 1)', () => {
   it('an instant in the future or that is not an ISO instant is no observation (null), never a guessed date', () => {
     expect([observedAtOf(row({ observedAt: '2026-10-01T15:00:00.001Z' }), NOW), observedAtOf(row({ observedAt: 'ayer' }), NOW), observedAtOf(row({ observedAt: '2026-09-30' }), NOW)])
       .toEqual([null, null, null]);
+  });
+});
+
+describe('repeatsPrice and confirmedAsOf (decision log Impl-2 #68)', () => {
+  const stored = { observedAt: '2026-09-28T15:00:00.000Z', usdCents: 1000, cop: 40_000, eurCents: null, copDerivation: 'fxDerived' as const };
+  const later = { ...stored, observedAt: '2026-09-29T15:00:00.000Z' };
+
+  it('a newer reading of the same US cents repeats while its COP moved under 1 %', () => {
+    expect(repeatsPrice(stored, { ...later, cop: 40_399 })).toBe(true);
+    expect(repeatsPrice(stored, { ...later, cop: 39_601 })).toBe(true);
+    expect(repeatsPrice(stored, { ...later, cop: 40_400 })).toBe(false);
+    expect(repeatsPrice(stored, { ...later, usdCents: 1001 })).toBe(false);
+  });
+
+  it('a reading no newer than the stored one, or of another derivation, never repeats', () => {
+    expect(repeatsPrice(stored, { ...stored })).toBe(false);
+    expect(repeatsPrice(stored, { ...later, observedAt: '2026-09-27T15:00:00.000Z' })).toBe(false);
+    expect(repeatsPrice(stored, { ...later, copDerivation: 'sourceNative' })).toBe(false);
+  });
+
+  it('a euro price compares its euros, not the US cents the ECB rate makes; a COP-native price compares its COP exactly', () => {
+    const eur = { ...stored, eurCents: 900, usdCents: 975 };
+    expect(repeatsPrice(eur, { ...later, eurCents: 900, usdCents: 980, cop: 40_100 })).toBe(true);
+    expect(repeatsPrice(eur, { ...later, eurCents: 901, usdCents: 975 })).toBe(false);
+    expect(repeatsPrice(eur, { ...later, eurCents: null, usdCents: 975 })).toBe(false);
+    const native = { ...stored, usdCents: null, copDerivation: 'sourceNative' as const };
+    expect(repeatsPrice(native, { ...later, usdCents: null, copDerivation: 'sourceNative' })).toBe(true);
+    expect(repeatsPrice(native, { ...later, usdCents: null, copDerivation: 'sourceNative', cop: 40_001 })).toBe(false);
+  });
+
+  it('confirmedAsOf reads the confirmation, else the observation, never past the instant asked about', () => {
+    expect(confirmedAsOf({ observedAt: stored.observedAt }, NOW)).toBe(stored.observedAt);
+    expect(confirmedAsOf({ observedAt: stored.observedAt, confirmedAt: null }, NOW)).toBe(stored.observedAt);
+    expect(confirmedAsOf({ observedAt: stored.observedAt, confirmedAt: '2026-09-30T15:00:00.000Z' }, NOW)).toBe('2026-09-30T15:00:00.000Z');
+    expect(confirmedAsOf({ observedAt: stored.observedAt, confirmedAt: '2026-10-02T15:00:00.000Z' }, NOW)).toBe(NOW);
   });
 });

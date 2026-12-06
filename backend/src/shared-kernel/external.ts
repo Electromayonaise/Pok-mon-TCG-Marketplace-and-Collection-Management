@@ -66,6 +66,11 @@ export interface CatalogFeedSource {
 /** datos.gov.co dataset 32sa-8pi3 (ADD-§6). `valor` stays a decimal string (AD-CAT-3 rule 3). */
 export interface FxRateSource {
   getRateCovering(date: IsoDate): Promise<{ valor: string; validFrom: IsoDate; validTo: IsoDate; source: string } | null>;
+  /**
+   * Decision log Impl-2 #68: every rate still in force on or after `from`, oldest first, so fetchTrm can fill the days of
+   * the last 90 a fresh or interrupted database lacks. Optional: a source without it is only asked for today's rate.
+   */
+  getRatesSince?(from: IsoDate): Promise<{ valor: string; validFrom: IsoDate; validTo: IsoDate; source: string }[]>;
 }
 
 /**

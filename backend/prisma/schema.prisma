@@ -698,6 +698,7 @@ model ReferencePriceObservation {
   eurCents         BigInt?
   usdPerEurMicros  BigInt?
   eurRateDate      DateTime?        @db.Date
+  confirmedAt      DateTime?        @db.Timestamptz(6)
   CatalogEntry     CatalogEntry     @relation(fields: [catalogEntryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   FeedIngestionRun FeedIngestionRun @relation(fields: [runId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@unique([catalogEntryId, source, observedAt], map: "reference_price_once")

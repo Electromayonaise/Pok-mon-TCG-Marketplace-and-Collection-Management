@@ -37,7 +37,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | P1 risks PASS | 100 % | 7 / 7 | MET |
 | P2 risks PASS | 100 % | 1 / 1 | MET |
 | §14 AD rows PASS | 100 % | 62 / 62 | MET |
-| Test ids enforced green | 100 % | 430 / 430 | MET |
+| Test ids enforced green | 100 % | 431 / 431 | MET |
 | Unmapped requirements (no test or no story; a waived NFR maps to its waiver) | 0 | 0 | MET |
 | Static checks (ids defined, risks registered, statuses known) | 0 problems | 0 | MET |
 
@@ -74,10 +74,10 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | NFRs with a test | 55 / 56 |
 | NFR evidence status (an NFR with two statuses counts under each) | Green — ATDD: 37; Green — gate: 9; Green — benchmark: 17; Deferred — launch: 3 |
 | Contract clauses | 115 |
-| Test ids (Vitest) / enforced green / red | 430 / 430 / 0 |
+| Test ids (Vitest) / enforced green / red | 431 / 431 / 0 |
 | `solu2-atdd`: files / `it` blocks | 27 / 384 |
 | `solu2-nfr`: files / `it` blocks | 15 / 30 |
-| `solu2-fitness`: files / `it` blocks | 2 / 12 |
+| `solu2-fitness`: files / `it` blocks | 2 / 13 |
 | Playwright journeys: specs / tests | 4 / 6 |
 | k6 scripts / scenarios | 1 / 2 |
 | Static check problems | 0 |

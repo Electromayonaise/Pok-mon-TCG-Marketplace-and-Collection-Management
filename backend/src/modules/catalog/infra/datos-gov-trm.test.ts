@@ -41,4 +41,21 @@ describe('DatosGovTrm', () => {
     await expect(new DatosGovTrm({ fetch: fakeSoda([{ valor: '4100', vigenciadesde: 'ayer' }]).fetch }).getRateCovering('2026-12-04')).rejects.toMatchObject({ code: 'TrmSourceMalformed' });
     await expect(new DatosGovTrm({ fetch: fakeSoda([]).fetch }).getRateCovering("2026-12-04' OR 1=1")).rejects.toThrow(/no calendar date/);
   });
+
+  it('reads every rate in force on or after a day, oldest first, for the 90-day fill (decision log Impl-2 #68)', async () => {
+    const soda = fakeSoda([
+      { valor: '4100.5', vigenciadesde: '2026-09-05T00:00:00.000', vigenciahasta: '2026-09-08T00:00:00.000' },
+      { valor: 4102, vigenciadesde: '2026-09-09T00:00:00.000', vigenciahasta: '2026-09-09T00:00:00.000' },
+    ]);
+    expect(await new DatosGovTrm({ fetch: soda.fetch }).getRatesSince('2026-09-07')).toEqual([
+      { valor: '4100.5', validFrom: '2026-09-05', validTo: '2026-09-08', source: 'datos.gov.co/32sa-8pi3' },
+      { valor: '4102', validFrom: '2026-09-09', validTo: '2026-09-09', source: 'datos.gov.co/32sa-8pi3' },
+    ]);
+    const { url } = soda.calls[0]!;
+    expect(url.searchParams.get('$where')).toBe(`vigenciahasta >= '2026-09-07T00:00:00.000'`);
+    expect(url.searchParams.get('$order')).toBe('vigenciadesde ASC');
+    expect(url.searchParams.get('$limit')).toBe('400');
+    await expect(new DatosGovTrm({ fetch: fakeSoda(null, 503).fetch }).getRatesSince('2026-09-07')).rejects.toMatchObject({ code: 'TrmSourceUnavailable' });
+    await expect(new DatosGovTrm({ fetch: fakeSoda([]).fetch }).getRatesSince("2026-09-07' OR 1=1")).rejects.toThrow(/no calendar date/);
+  });
 });

@@ -127,4 +127,16 @@ describe('SYS-R2 — grants (R-2, AD-12, AD-SYS-8 rule 10)', () => {
     expect(rows.filter((r) => appendOnly.includes(r.t) && (r.u || r.d)).map((r) => r.t)).toEqual([]);
     expect(rows.filter((r) => ['Review', 'Listing'].includes(r.t)).map((r) => [r.t, r.u, r.d])).toEqual([['Review', true, false], ['Listing', true, false]]);
   });
+
+  it('[SYS-R2.prices] reference prices keep their values: the app role may set confirmedAt alone, only the retention role deletes (decision log Impl-2 #68)', async () => {
+    const [g] = await db.query<Record<string, boolean>>(
+      `SELECT has_table_privilege('tezg_app', '"ReferencePriceObservation"', 'UPDATE') AS "appUpdate",
+              has_table_privilege('tezg_app', '"ReferencePriceObservation"', 'DELETE') AS "appDelete",
+              has_column_privilege('tezg_app', '"ReferencePriceObservation"', 'confirmedAt', 'UPDATE') AS "appConfirm",
+              has_column_privilege('tezg_app', '"ReferencePriceObservation"', 'cop', 'UPDATE') AS "appCop",
+              has_table_privilege('tezg_retention', '"ReferencePriceObservation"', 'DELETE') AS "retentionDelete",
+              has_column_privilege('tezg_retention', '"ReferencePriceObservation"', 'cop', 'UPDATE') AS "retentionCop"`,
+    );
+    expect(g).toEqual({ appUpdate: false, appDelete: false, appConfirm: true, appCop: false, retentionDelete: true, retentionCop: false });
+  });
 });
