@@ -1647,3 +1647,56 @@
   - **Screenshots on localhost:5173,** of Jellicent ex #168 with both platforms, in the classic light and CRT looks. A switch through classic light, CRT, classic dark and back moved the plot's start with the label width (59, 78 and 61 px), leaving 3 to 5 px from the edge.
 - **Artifact changed (tezg-frontend):** `src/ui/patterns/PriceHistoryChart.tsx` and its new test, `patterns.module.css`, `src/theme/tokens.css` and `src/features/catalog/CardDetailPage.tsx`.
 - **Decided by:** Martín, on behalf of both.
+
+### 67. The whole app in English or Spanish, set names in either language, and both choices kept in the browser and the account (feature)
+
+- **Phase:** implementation, after #66, in the backend and in tezg-frontend. This is Phase 3 of the catalog work. Martín asked for the app in English with a language preference, and for set names in a chosen language, kept in the browser and in the account. In the menu he chose "The whole app in English" and "Browser + account".
+- **Persona/Skill:** main agent.
+- **AI output (summary):**
+  - **Backend (commit b5f0c0d).**
+    - Migration 009 adds `"uiLanguage"` (default `es`) and `"setNameLanguage"` (default `en`) to `"User"`, each checked to its two values.
+    - `access.me` returns both as `preferences`.
+    - The new authed mutation `access.setPreferences` writes both in one update. A session whose account is gone is `NotAuthenticated`.
+  - **The Spanish text is the key.**
+    - `tr('Página {0} de {1}', page, pages)` returns the Spanish as written, or its English from `src/i18n/en.ts`.
+    - `en.ts` holds 1,289 entries and is typed `as const`, so a screen whose key has no English does not compile.
+    - Placeholders are `{0}`, `{1}`, … in both languages.
+    - Every screen, pattern and primitive goes through `tr`, including the shared `t` dictionary in `es-CO.ts`.
+  - **Changing the interface language needs a reload.** The language is read once, when `src/i18n/language.ts` loads, because module-level text (the `t` dictionary, tab lists, status labels) is built at import time. Choosing another language stores it in `localStorage` (`tezg.uiLanguage`) and reloads the page. If the browser refuses to store the choice, the page does not reload, so it never loops back to the old language. `<html lang>` follows the choice.
+  - **Set names change live.**
+    - `setNameOf(entry)` gives the Spanish set name when it is chosen and the card has one, and the English name otherwise.
+    - It is used for the card page, the catalog's set filter and cards, the binder, and each card's alt text.
+    - The PriceCharting link keeps the English name, because PriceCharting searches by it.
+    - The Shell keys its `<Outlet>` on the choice, so every set name on the page repaints at once without a reload.
+  - **The Appearance menu** gains two groups:
+    - "Idioma / Language", with each language named in itself ("Español", "English", marked with `lang`), so a reader lost in the other language still finds their own;
+    - "Nombres de sets / Set names".
+  - **The browser and the account.**
+    - The browser always keeps both choices.
+    - Signed in, a change is saved to the account too. If the account cannot be reached, the browser keeps the choice.
+    - At sign-in the account's choice wins. The one exception: if the account still holds the defaults (es/en), this browser holds a choice of its own, and the two differ, the browser's choice is saved to the account instead. That covers someone who picked English and then created an account. Sign-up does not sign in, and a new account carries the defaults.
+  - **Formats follow the interface language.**
+    - In English, money is `$45,000` and `US$12.34 · FX rate as of Sep 29, 2026`, dates are `Oct 6, 2026`, times are `9:40 AM`, and relative times come from `Intl.RelativeTimeFormat('en-US')`.
+    - Every time stays in Bogotá time, whatever the language, because the prices, orders and deadlines all live in Colombia.
+- **Agent default:**
+  - **Spanish text as the key rather than invented ids.** It kept the screens readable as they were and let a codemod wrap about 1,200 strings without renaming anything. A missing translation fails `tsc` rather than showing a raw id.
+  - **A reload instead of a reactive language.** Making every module-level text a function would have touched every screen for a choice made rarely. The set-name language, which a reader may flip while comparing, changes live.
+  - **Not translated:**
+    - the server's refusal and decision text (`humanMessage`), which the backend writes in Spanish, so an English reader sees a refusal's explanation in Spanish;
+    - the developer consoles (`ui/registry`, `pages/lab`, `features/dev`);
+    - the vendored `ui/reactbits`, the mocks and the tests.
+  - **Japanese set names stay in Japanese** in both settings, because the catalog holds no English or Spanish name for those sets.
+  - **The bundle grew by the English text.** The initial load went from 130.9 KB to 157.8 KB gzipped, still under the 170 KB budget. Splitting `en.ts` into a lazy chunk would load it only for English readers. It is left for later.
+- **Evidence:**
+  - **Backend:** tests in `idn.v2.test.ts`, `composition-access.test.ts` and `router.test.ts` (commit b5f0c0d).
+  - **tezg-frontend:** `npm run gate` (exit 0): 16 files, 110 tests; coverage 116 of 116 procedures; bundle 157.8 KB of 170 KB. The new tests:
+    - `i18n.test.ts`: every English entry keeps its key's placeholders; `tr` in both languages; a reload only when the language changes and is stored; no reload when storage is blocked; set names notify their listeners.
+    - `format.test.ts`: money, dates, times and relative times in English, in Bogotá time.
+    - `preferences.test.ts`: the account's choice is adopted at sign-in; a browser choice is saved to an account still on the defaults; the browser keeps its choice when the account cannot be reached.
+    - `language.test.tsx`: the Appearance menu switches set names live and saves them to the account; it saves another interface language, stores it and reloads; signed out, it keeps the choice in the browser only.
+    - `english.test.tsx`: the sign-in page in English, field errors included.
+  - **Screenshots on localhost:5173:** the landing page and the catalog in English with the Appearance menu open, then set names switched to Spanish ("Evoluciones en Paldea") without a reload.
+- **Artifact changed:**
+  - Backend: commit b5f0c0d.
+  - tezg-frontend: new `src/i18n/en.ts`, `tr.ts` and `language.ts`; new `src/api/preferences.ts`; `src/api/session.ts`, `catalog.ts` and the mocks; `contract/openapi.yaml` and `schema.gen.ts`; `src/lib/format.ts`; `LookSwitch.tsx` and `Shell.tsx`; `SignInPage.tsx`; `main.tsx`; and every screen's text.
+- **Decided by:** Mateo Rubio, on behalf of both.
