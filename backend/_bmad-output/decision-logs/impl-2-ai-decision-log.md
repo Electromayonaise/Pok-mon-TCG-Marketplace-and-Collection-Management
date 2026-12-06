@@ -1700,3 +1700,60 @@
   - Backend: commit b5f0c0d.
   - tezg-frontend: new `src/i18n/en.ts`, `tr.ts` and `language.ts`; new `src/api/preferences.ts`; `src/api/session.ts`, `catalog.ts` and the mocks; `contract/openapi.yaml` and `schema.gen.ts`; `src/lib/format.ts`; `LookSwitch.tsx` and `Shell.tsx`; `SignInPage.tsx`; `main.tsx`; and every screen's text.
 - **Decided by:** Mateo Rubio, on behalf of both.
+
+### 68. A price is stored when it changes, old prices are thinned to the chart's resolution, and the TRM fills its last 90 days (feature)
+
+- **Phase:** implementation, after #67, in the backend and in tezg-frontend. This closes #55's pending decision before the first production deploy. TEZG must cost nothing to run, and Neon's free plan stops writes at 1 GB. Martín chose options 1 and 2 of #55 together, a fill of the last 90 days of TRM, and to drop option 3.
+- **Persona/Skill:** main agent.
+- **Measurements (development database, a full daily load):**
+  - The load reads about 20,800 prices a day. About 12,000 of them differ from the source's previous price for the card, at about 470 bytes a row, indexes included.
+  - Storing only the changes, 90 days of daily rows is about 510 MB. That leaves too little room in 1 GB for everything else.
+  - The plan below is about 320 MB at the end of the first year, then grows about 85 MB a year.
+- **AI output (summary):**
+  - **Migration 010** adds `"confirmedAt"` to `"ReferencePriceObservation"`, checked to be no earlier than `"observedAt"`. `tezg_app` may update that column alone. `tezg_retention` may select, delete, and update the same column.
+  - **Stored when it changes.** Each reading of a batch is compared with the latest stored row of its card and source (`repeatsPrice`).
+    - It repeats that row when it is newer, of the same derivation, gives the same figure in the source's own currency (euros for a euro price, else US cents, and the COP itself for a COP-native price), and its COP moved under 1 %.
+    - A repeat moves the row's `confirmedAt` forward. Anything else is a new row, as before.
+    - The 1 % allowance keeps the TRM's daily drift from adding a row a day. A COP figure never lags the TRM by 1 % or more.
+    - The batch audit counts `pricesStored` and `pricesConfirmed`.
+  - **Freshness reads the confirmation.** `stale` is `now − confirmedAt > 36 h`, where `confirmedAt` falls back to `observedAt` and is capped at the instant read about (`confirmedAsOf`). This applies to provenance, `getReferencePricesAsOf` and the valuation series. Every read returns `confirmedAt` (additive in `ObservedPriceDTO`). AD-CAT-2 rule 3 is amended to match, and contracts.md CAT-3 Q4.
+  - **Retention after each completed run** (`catalog.referencePrices.pruned`, one audit with the counts):
+    - Rows of the last 30 days are all kept.
+    - From 30 to 90 days, the last row of each Bogotá week is kept, and of each month where a week spans two.
+    - Before 90 days, the last row of each month is kept.
+    - Each card's first row per source is always kept.
+    - A dropped row's confirmation moves to the kept row before it, so a valuation day it covered does not turn stale.
+    - This is the chart's own resolution (#66): the 30-, 90- and 365-day charts and the 7- and 30-day trend baselines read the same values as before.
+    - AD-CAT-2 gains rule 7: a row's values never change; only its confirmation moves, and only the retention role deletes.
+  - **The TRM fills its last 90 days.**
+    - `FxRateSource` gains an optional `getRatesSince(from)`. The datos.gov.co adapter reads every rate in force since that day, oldest first, at most 400 rows.
+    - `fetchTrm` calls it once a day: on any trigger but the tick, or on a tick that just stored today's rate. It calls it only when some day of the last 90 has no rate.
+    - Each rate goes through the same overlap rule as today's. A differing value keeps the stored row and is audited as `catalog.fxRate.sourceMismatch` with `backfill: true`.
+    - One `catalog.fxRate.backfilled` audit carries the counts.
+    - The read is best effort. A failure leaves the gaps for the next day and touches neither the breaker nor the response.
+    - A fresh database can then price its first load's older observations instead of deferring them (#57's known limit). AD-CAT-3 rule 1 is amended.
+  - **tezg-frontend:** the card page's "updated" line and its stale notice read `confirmedAt`.
+- **Agent default:**
+  - **The retention differs from the plan Martín approved.** The plan was daily for 90 days, then weekly. With measured volumes, 90 daily days alone take about half the free database. Daily 30 / weekly to 90 / monthly matches what the chart draws and fits for years.
+  - **Known limits:**
+    - The 90-day trend baseline is read at week resolution, so it can differ slightly from the exact day 90 days back.
+    - The valuation history older than 30 days moves at week or month steps.
+    - A source that stops for some days and comes back with the same price is not seen as a gap: the days in between count as confirmed.
+    - The stored COP of an unchanged USD or euro price keeps its first TRM until the drift reaches 1 %.
+  - **The grants are policy.** In production the app connects as the database owner, so the column grant and the retention role document the rule rather than enforce it. The fitness test checks the grants.
+  - **Option 3 (prices only for listed, collected or wanted cards) is dropped,** as Martín chose.
+- **Evidence:**
+  - `cat.v2-retention.test.ts` (new, 7 tests):
+    - a repeat confirms, a changed price and a drift of 1 % or more are new rows, with the batch counts;
+    - a price first seen three days ago and repeated an hour ago is fresh, as of now and as of an earlier instant, and stale as of a later one;
+    - retention keeps the first, monthly, weekly and week-in-two-months rows, moves the confirmations, and a second run deletes nothing more;
+    - the TRM fill stores the missing days and skips the held ones; a differing value is a kept mismatch; a tick fills only after storing today; covered days and a failed range read cost nothing.
+  - `cat-domain.test.ts`: `repeatsPrice` (the 1 % edge, older readings, euros, COP-native) and `confirmedAsOf`.
+  - `val-domain.test.ts`: series staleness from the confirmation.
+  - `datos-gov-trm.test.ts`: the range query.
+  - `sys_fitness.test.ts` `[SYS-R2.prices]`: `tezg_app` has no table UPDATE or DELETE on the prices, only `confirmedAt`.
+  - `gen:api:solu2`; `npm run test:ci`.
+- **Artifact changed:**
+  - Backend: `schemas/010_price_retention.sql`, `prisma/schema.prisma`; `catalog/domain/cat.ts`, `application/cat.v2.ts`, `ports/cat.v2.ts`, `infra/pg.ts`, `infra/datos-gov-trm.ts`, `dto/cat.v2.dto.ts`; `collections/domain/val.ts`; `shared-kernel/external.ts`; `test-support/simulated/index.ts` and `solu2/fixtures.ts`; ARCHITECTURE.md (AD-CAT-2, AD-CAT-3), contracts.md, `openapi.yaml` and the generated schemas.
+  - tezg-frontend: `contract/openapi.yaml`, `schema.gen.ts`, `CardDetailPage.tsx`.
+- **Decided by:** Martín, on behalf of both.
