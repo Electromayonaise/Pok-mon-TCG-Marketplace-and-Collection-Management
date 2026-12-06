@@ -1757,3 +1757,23 @@
   - Backend: `schemas/010_price_retention.sql`, `prisma/schema.prisma`; `catalog/domain/cat.ts`, `application/cat.v2.ts`, `ports/cat.v2.ts`, `infra/pg.ts`, `infra/datos-gov-trm.ts`, `dto/cat.v2.dto.ts`; `collections/domain/val.ts`; `shared-kernel/external.ts`; `test-support/simulated/index.ts` and `solu2/fixtures.ts`; ARCHITECTURE.md (AD-CAT-2, AD-CAT-3), contracts.md, `openapi.yaml` and the generated schemas.
   - tezg-frontend: `contract/openapi.yaml`, `schema.gen.ts`, `CardDetailPage.tsx`.
 - **Decided by:** Martín, on behalf of both.
+
+### 69. Production runs on its own Vercel account, deployed from GitHub Actions, with Neon from the Vercel Marketplace (deploy)
+
+- **Phase:** deploy, after #68, in the backend and in tezg-frontend. This sets up the first production deploy on the free plans of #55 and #59.
+- **Options and choice:** a GitHub account links to one Vercel account only, and the one that owns both repositories is already linked to the personal Vercel account that hosts other projects. Three options were weighed:
+  - **A.** Use that account. Vercel's Git link works at once, but TEZG would share the Hobby plan's monthly limits with the other projects.
+  - **B.** A new Hobby account, signed in by email, with GitHub Actions deploying through a Vercel token. TEZG gets its own limits, at the cost of one workflow per repository.
+  - **C.** Move the GitHub link to the new account. The other projects would stop deploying on their own.
+  - The agent recommended A for its simplicity. Martín chose **B**.
+- **AI output (summary):**
+  - The Vercel CLI 68.6 is installed and signed in to the new account. The account was created in a normal browser: Vercel's sign-up did not load in the Playwright browser.
+  - The projects `tezg-backend` (Next.js) and `tezg-frontend` (Vite) are created on that account, both on Node 22.x like development and CI. `backend/` is linked to `tezg-backend`. `backend/.gitignore` keeps out `.vercel/` and `.env*.local`.
+  - **Deploy.** Each repository has `.github/workflows/deploy.yml`.
+    - It runs after its quality gate passes on a push to `main` (`workflow_run`, only for a push), or by hand.
+    - It checks out the gated commit and runs `vercel deploy --prod` with the `VERCEL_TOKEN` secret and the `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` variables.
+    - Vercel builds remotely, so the backend's production build still migrates first (#59).
+  - **Neon from the Vercel Marketplace**, on the Free plan, in `iad1` next to the functions, without Neon Auth (TEZG uses Better Auth), connected to the backend's *Production* environment only, so previews never reach the production database. Accepting Neon's terms is left to Martín: the agent does not accept legal terms in his name.
+  - `docs/DEPLOY.md`: the price history's storage figure now follows #68, and §5 and §6 describe the GitHub Actions deploy instead of importing the repositories.
+- **Artifact changed:** backend: `.github/workflows/deploy.yml`, `backend/.gitignore`, `backend/docs/DEPLOY.md`; tezg-frontend: `.github/workflows/deploy.yml`.
+- **Decided by:** Mateo Rubio, on behalf of both.
