@@ -3,9 +3,9 @@
 # account links to one Vercel account, and it is linked to another). So GitHub deploys it: once the Impl-2 quality gate
 # passes on a push to main, this job uploads backend/ and Vercel builds it there. A production build migrates the
 # database before `next build` (scripts/vercel-migrate.mjs); a failed migration fails the build and the previous
-# deployment keeps serving. A manual run deploys the chosen ref without waiting for the gate.
+# deployment keeps serving. A manual run from main deploys main's head without waiting for the gate.
 #
-# Repository settings: the secret VERCEL_TOKEN (a token of the Vercel account, scoped to it) and the variables
+# Repository settings: the secret VERCEL_TOKEN (a token of the Vercel account, scoped to it; the CLI reads it from the environment, never from argv) and the variables
 # VERCEL_ORG_ID and VERCEL_PROJECT_ID (backend/.vercel/project.json after `vercel link`).
 name: deploy
 
@@ -22,8 +22,10 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     timeout-minutes: 30
     env:
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
@@ -36,5 +38,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
       - name: Deploy to production (Vercel migrates, then builds)
-        run: npx --yes vercel@68 deploy --prod --yes --token "$VERCEL_TOKEN"
+        run: npx --yes vercel@68.6.0 deploy --prod --yes
