@@ -1796,3 +1796,31 @@
     - It generated `BETTER_AUTH_SECRET`, `IP_HMAC_KEY` and `JOBS_SECRET` and stored them in Vercel as sensitive variables, and `JOBS_SECRET` in GitHub as well. It set `TEZG_PG_POOL_MAX`, `TEZG_CATALOG_SOURCE`, `TEZG_FX_SOURCE` and `TEZG_SCANNER`. No secret appeared in the conversation.
 - **Artifact changed:** backend: `src/server/adapters/brevo-email.ts` and its test, `src/shared-kernel/config.ts` and its test, `app/_server/runtime.ts`, `docs/DEPLOY.md`, `.env.example`.
 - **Decided by:** Martín, on behalf of both.
+
+### 71. Files on Backblaze B2 and email through Resend on a subdomain we own: no service holds a card (deploy)
+
+- **Phase:** deploy, after #70, in the backend. It replaces the storage of #52 and #55 and the current sender of #70.
+- **Context:**
+  - The rule for the deploy is that no service may ever charge the team. Cloudflare R2 (#52, #55) asks for a payment method before it opens, and Martín does not want a card on file anywhere.
+  - Brevo's sign-up showed its paid plans first, which looked like Brevo was not free. It has a *Free* plan with no card (300 emails a day), chosen further down the same page.
+  - Martín owns `martingomezcaicedo.dev`, with its DNS at Spaceship, and offered it until TEZG buys its own domain.
+- **Options and choice:**
+  - **Storage.**
+    - **A.** Backblaze B2: 10 GB free, no card, and the S3 API. The existing adapter serves it unchanged.
+    - **B.** Vercel Blob on the Hobby plan: it cannot charge either, but it holds 1 GB and about 2,000 uploads a month. It would need a new adapter and a different upload flow in the frontend.
+    - **C.** Supabase Storage: 1 GB, and free projects pause when idle.
+    - The agent recommended A. Martín chose **A**.
+  - **Email.**
+    - **A.** Keep Brevo (#70), sending from a free-mail address. That mail fails domain alignment and is more likely to land in spam.
+    - **B.** Resend (#52) on the subdomain `tezg.martingomezcaicedo.dev`. Its free plan sends 3,000 a month and 100 a day and needs no card. The mail is signed for a domain we control, and Resend's records sit under the subdomain, so the domain's own mail is untouched.
+    - A `*.vercel.app` address cannot be used: its DNS belongs to Vercel, and Resend needs records we add.
+    - The agent recommended B, with Brevo kept as the fallback that needs no domain. Martín chose **B**. When TEZG buys its domain, only `EMAIL_FROM` and the verified domain change.
+- **AI output (summary):**
+  - `config.ts` reads the signing region from a B2 endpoint (`s3.<region>.backblazeb2.com`) when `S3_REGION` is unset; anything else still defaults to `auto`. A test covers both cases.
+  - `docs/DEPLOY.md`:
+    - §1 is now Backblaze B2: region US East, every daily cap at 0 USD, one private bucket that keeps only the last version of each file, a key for that bucket only, the CORS rule, and why nosniff stays with `Content-Disposition: attachment`.
+    - §2 makes Resend on the subdomain the current sender, with Brevo as the fallback.
+    - The cost table states that no service holds a card, so a limit stops a service instead of billing.
+  - `.env.example` and the comments in `app/_server/runtime.ts` follow the same changes.
+- **Artifact changed:** backend: `src/shared-kernel/config.ts` and its test, `docs/DEPLOY.md`, `.env.example`, `app/_server/runtime.ts`.
+- **Decided by:** Mateo Rubio, on behalf of both.
