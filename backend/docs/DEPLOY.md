@@ -5,7 +5,7 @@ This guide puts TEZG online on free plans only (decision log Impl-2 #55, #59):
 - **Vercel** hosts both repositories, each as its own project;
 - **Neon** is the PostgreSQL;
 - **Backblaze B2** holds the files (#71);
-- **Resend** sends the email from a subdomain of a domain the team already owns, until TEZG has its own; **Brevo** stays wired as the fallback that needs no domain (#70, #71);
+- **Resend** sends the email from a domain the team already owns, until TEZG has its own; **Brevo** stays wired as the fallback that needs no domain (#70, #71);
 - **GitHub Actions** runs the scheduled jobs;
 - **TCGdex** and **datos.gov.co** provide the catalog, the prices and the TRM.
 
@@ -39,40 +39,42 @@ These are the free plans as of December 2026; check them before signing up. None
 Backblaze B2 opens with no card and keeps the first 10 GB free (#71). It speaks the S3 API, so the app's S3 adapter serves it unchanged.
 
 1. Create a Backblaze account and pick the region nearest the backend: **US East**, next to Vercel's `iad1` and Neon. The region cannot be changed later.
-2. Under *Caps & Alerts*, set every daily cap (storage, download, Class B and Class C transactions) to 0 USD. With no card on file B2 cannot charge anyway; the caps keep it that way if a card is ever added.
+2. Under *Caps & Alerts*, check that every daily cap (storage, download, Class B and Class C transactions) reads 0 USD. A new account starts that way, with no card on file; leave them there, so nothing is charged even if a card is ever added.
 3. Under *Buckets*, create **one private bucket**, for example `tezg-prod`, with *Default Encryption* on. The app stores each logical bucket (`upload-quarantine/`, `ver-documents/`, `topup-proofs/`…) as a key prefix inside it.
 4. In the bucket's *Lifecycle Settings*, choose **Keep only the last version of the file**. B2 keeps every version by default, and the app's overwrites and deletes would otherwise fill the 10 GB.
 5. Under *Application Keys*, add a key with *Read and Write* access to that bucket only. Keep the *keyID* (`S3_ACCESS_KEY_ID`) and the *applicationKey* (`S3_SECRET_ACCESS_KEY`); B2 shows the second one once.
 6. The S3 endpoint is shown on the bucket's page, for example `https://s3.us-east-005.backblazeb2.com`. The app reads the signing region from it, so `S3_REGION` stays unset.
-7. **CORS.** The browser PUTs each upload straight to a presigned URL, so the bucket must allow it from the frontend's origin, on the S3-compatible API. In the bucket's *CORS Rules*, or through the S3 `PutBucketCors` call that B2 accepts:
+7. **CORS.** The browser PUTs each upload straight to a presigned URL, so the bucket must allow `s3_put` from the frontend's origin. The console's *CORS Rules* dialog offers only whole-bucket sharing presets, so set the rule through the B2 native API: `b2_authorize_account` with the key from step 5 (its *Read and Write* access includes `writeBuckets`), then `b2_update_bucket` with the bucket's ID and:
 
    ```json
-   [
+   "corsRules": [
      {
-       "AllowedOrigins": ["https://<frontend origin>"],
-       "AllowedMethods": ["PUT"],
-       "AllowedHeaders": ["content-type"],
-       "MaxAgeSeconds": 3600
+       "corsRuleName": "browserUpload",
+       "allowedOrigins": ["https://<frontend origin>"],
+       "allowedOperations": ["s3_put"],
+       "allowedHeaders": ["content-type"],
+       "exposeHeaders": [],
+       "maxAgeSeconds": 3600
      }
    ]
    ```
 
-   Downloads need no CORS rule: they are plain navigations to signed URLs.
+   The console then reports that custom rules are in place. Downloads need no CORS rule: they are plain navigations to signed URLs.
 8. **nosniff.** Every signed read answers `Content-Disposition: attachment`, so the browser saves the file instead of rendering it; this is the control the app relies on. S3 has no way to request `X-Content-Type-Options: nosniff` through a presigned URL, and B2 sets no custom response headers on a private bucket (decision log Impl-2 #52, #71).
 
 Variables: `TEZG_STORAGE=s3`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`. `S3_REGION` is read from a B2 endpoint and defaults to `auto` for Cloudflare R2, which also works if a card is ever acceptable.
 
-## 2. Email: Resend on a subdomain we own, Brevo as the fallback
+## 2. Email: Resend on a domain we own, Brevo as the fallback
 
 Signing up sends one verification email. Set **one** of the two senders; the app refuses to start with both keys (#70).
 
-**Resend (the current choice, #71).** Resend sends from a domain whose DNS we control. Until TEZG buys its own, it sends from the subdomain `tezg.martingomezcaicedo.dev` of a domain the team already owns; the records Resend adds sit under that subdomain, so the domain's own mail is untouched.
+**Resend (the current choice, #71).** Resend sends from a domain whose DNS we control. Until TEZG buys its own, it sends from `martingomezcaicedo.dev`, a domain the team already owns and had verified in Resend for another project, so no DNS record changes. That project shares the account's free quota.
 
-1. Create a Resend account. If it asks for a card, stop: the free plan needs none.
-2. Under *Domains*, add `tezg.martingomezcaicedo.dev`. Add the records it shows at the domain's DNS provider (Spaceship): the DKIM `TXT`, and the `MX` and SPF `TXT` of its bounce subdomain. Wait until the domain shows as verified.
+1. Use the Resend account where the domain is verified. If Resend ever asks for a card, stop: the free plan needs none.
+2. Under *Domains*, check that `martingomezcaicedo.dev` shows as verified. A new domain needs the records Resend shows added at its DNS provider: the DKIM `TXT`, and the `MX` and SPF `TXT` of its bounce subdomain.
 3. Under *API Keys*, create a key with *Sending access* to that domain only.
 
-Variables: `RESEND_API_KEY`, and `EMAIL_FROM`, a sender on the verified domain, for example `TEZG <no-responder@tezg.martingomezcaicedo.dev>`. When TEZG has its own domain, verify it the same way and change `EMAIL_FROM`.
+Variables: `RESEND_API_KEY`, and `EMAIL_FROM`, a sender on the verified domain: `TEZG <no-responder@martingomezcaicedo.dev>`. When TEZG has its own domain, verify it the same way and change `EMAIL_FROM`.
 
 **Brevo (the fallback that needs no domain, #70).** Brevo sends from a single verified address.
 

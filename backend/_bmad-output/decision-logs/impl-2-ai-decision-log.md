@@ -1797,7 +1797,7 @@
 - **Artifact changed:** backend: `src/server/adapters/brevo-email.ts` and its test, `src/shared-kernel/config.ts` and its test, `app/_server/runtime.ts`, `docs/DEPLOY.md`, `.env.example`.
 - **Decided by:** Martín, on behalf of both.
 
-### 71. Files on Backblaze B2 and email through Resend on a subdomain we own: no service holds a card (deploy)
+### 71. Files on Backblaze B2 and email through Resend on a domain we own: no service holds a card (deploy)
 
 - **Phase:** deploy, after #70, in the backend. It replaces the storage of #52 and #55 and the current sender of #70.
 - **Context:**
@@ -1812,15 +1812,21 @@
     - The agent recommended A. Martín chose **A**.
   - **Email.**
     - **A.** Keep Brevo (#70), sending from a free-mail address. That mail fails domain alignment and is more likely to land in spam.
-    - **B.** Resend (#52) on the subdomain `tezg.martingomezcaicedo.dev`. Its free plan sends 3,000 a month and 100 a day and needs no card. The mail is signed for a domain we control, and Resend's records sit under the subdomain, so the domain's own mail is untouched.
+    - **B.** Resend (#52) on a domain we control. Its free plan sends 3,000 a month and 100 a day and needs no card. The agent first planned the subdomain `tezg.martingomezcaicedo.dev`, with new records at Spaceship. Martín pointed out that `martingomezcaicedo.dev` was already verified in Resend for another project, so the mail goes out from the root domain and no DNS record changes. That project shares the free quota.
     - A `*.vercel.app` address cannot be used: its DNS belongs to Vercel, and Resend needs records we add.
-    - The agent recommended B, with Brevo kept as the fallback that needs no domain. Martín chose **B**. When TEZG buys its domain, only `EMAIL_FROM` and the verified domain change.
+    - The agent recommended B, with Brevo kept as the fallback that needs no domain. Martín chose **B**, sending as `TEZG <no-responder@martingomezcaicedo.dev>`. When TEZG buys its domain, only `EMAIL_FROM` and the verified domain change.
 - **AI output (summary):**
   - `config.ts` reads the signing region from a B2 endpoint (`s3.<region>.backblazeb2.com`) when `S3_REGION` is unset; anything else still defaults to `auto`. A test covers both cases.
   - `docs/DEPLOY.md`:
-    - §1 is now Backblaze B2: region US East, every daily cap at 0 USD, one private bucket that keeps only the last version of each file, a key for that bucket only, the CORS rule, and why nosniff stays with `Content-Disposition: attachment`.
-    - §2 makes Resend on the subdomain the current sender, with Brevo as the fallback.
+    - §1 is now Backblaze B2: region US East, every daily cap at 0 USD (a new account starts there), one private bucket that keeps only the last version of each file, a key for that bucket only, the upload CORS rule set through the B2 native API (the console offers only whole-bucket presets), and why nosniff stays with `Content-Disposition: attachment`.
+    - §2 makes Resend on `martingomezcaicedo.dev` the current sender, with Brevo as the fallback.
     - The cost table states that no service holds a card, so a limit stops a service instead of billing.
   - `.env.example` and the comments in `app/_server/runtime.ts` follow the same changes.
+  - Deploy progress, in the browser Martín left open:
+    - Backblaze: the private, encrypted bucket `tezg-prod` in US East (`s3.us-east-005.backblazeb2.com`), keeping only the last version of each file. The caps read 0 USD with no card on file. One CORS rule lets `https://tezg-frontend.vercel.app` PUT with `content-type`. The `tezg-production` key reaches that bucket only.
+    - Resend: a `tezg-production` key with sending access to `martingomezcaicedo.dev` only.
+    - Vercel production: `RESEND_API_KEY`, `EMAIL_FROM`, `TEZG_STORAGE=s3`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, the keys as sensitive variables. `S3_REGION` stays unset.
+    - No secret appeared in the conversation. The page snapshots that held a key were deleted.
+  - The full quality gate passed.
 - **Artifact changed:** backend: `src/shared-kernel/config.ts` and its test, `docs/DEPLOY.md`, `.env.example`, `app/_server/runtime.ts`.
 - **Decided by:** Mateo Rubio, on behalf of both.
