@@ -53,7 +53,7 @@ const Env = z.object({
   DATOS_GOV_APP_TOKEN: blankIsUnset(z.string()),
   // The production adapters (decision log Impl-2 #52). Each group is all-or-nothing; unset leaves the port to the dev
   // adapter (TEZG_DEV_ADAPTERS=1) or unwired.
-  // Object storage on any S3-compatible store (Cloudflare R2): the account endpoint and one bucket.
+  // Object storage on any S3-compatible store (Backblaze B2, Impl-2 #71; Cloudflare R2): the endpoint and one bucket.
   TEZG_STORAGE: blankIsUnset(z.enum(['s3'])),
   S3_ENDPOINT: blankIsUnset(z.url({ protocol: /^https?$/ })),
   S3_BUCKET: blankIsUnset(z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'must be a bucket name')),
@@ -111,6 +111,14 @@ export type AppConfig = Readonly<{
   email: { kind: 'resend' | 'brevo'; apiKey: string; from: string } | null;
 }>;
 
+/**
+ * The SigV4 region when S3_REGION is unset: Backblaze B2 (decision log Impl-2 #71) names it in its endpoint,
+ * `s3.<region>.backblazeb2.com`, and signs with it; R2 and the rest take `auto`.
+ */
+function regionOf(endpoint: string): string {
+  return /^s3\.([a-z0-9-]+)\.backblazeb2\.com$/.exec(new URL(endpoint).hostname)?.[1] ?? 'auto';
+}
+
 /** Parses `env` (default: `process.env`); throws one error listing every invalid variable. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): AppConfig {
   const parsed = Env.safeParse(env);
@@ -128,7 +136,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     catalogSource: catalogSourceOf(e),
     fxSource: e.TEZG_FX_SOURCE === 'datos-gov' ? { kind: 'datos-gov', appToken: e.DATOS_GOV_APP_TOKEN ?? null } : null,
     storage: e.TEZG_STORAGE === 's3'
-      ? { kind: 's3', endpoint: e.S3_ENDPOINT!, bucket: e.S3_BUCKET!, region: e.S3_REGION ?? 'auto', accessKeyId: e.S3_ACCESS_KEY_ID!, secretAccessKey: e.S3_SECRET_ACCESS_KEY! }
+      ? { kind: 's3', endpoint: e.S3_ENDPOINT!, bucket: e.S3_BUCKET!, region: e.S3_REGION ?? regionOf(e.S3_ENDPOINT!), accessKeyId: e.S3_ACCESS_KEY_ID!, secretAccessKey: e.S3_SECRET_ACCESS_KEY! }
       : null,
     scanner: e.TEZG_SCANNER === 'sanitize'
       ? { kind: 'sanitize' }

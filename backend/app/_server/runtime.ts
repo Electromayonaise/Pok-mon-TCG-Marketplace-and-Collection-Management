@@ -39,7 +39,7 @@ let authInstance: Auth | undefined;
 
 /**
  * Better Auth on the app database and the system clock (Story 2.6). Verification email goes through Resend (decision
- * log Impl-2 #52) or Brevo (#70) when configured, else the dev console sender; with none, UNWIRED_EMAIL binds.
+ * log Impl-2 #52, #71) or Brevo (#70) when configured, else the dev console sender; with none, UNWIRED_EMAIL binds.
  */
 function appAuth(): Auth {
   if (!authInstance) {
@@ -56,7 +56,7 @@ function appAuth(): Auth {
 
 /**
  * The real adapters, when configured: the catalog feed (TCGdex #53, pokemontcg.io or Scrydex) and TRM source (decision
- * log Impl-2 #51), and object storage on R2, the upload scanner (in-process sanitizing #58, or clamd #52). Each one set wins over its dev adapter; unset, the dev
+ * log Impl-2 #51), and object storage on Backblaze B2 (#71) or any S3 API, the upload scanner (in-process sanitizing #58, or clamd #52). Each one set wins over its dev adapter; unset, the dev
  * adapter (TEZG_DEV_ADAPTERS=1) or nothing binds the port. The ECB's EUR/USD rates (#54) come with the TCGdex feed, the
  * one source quoting Cardmarket's euros; the ECB file is public and keyless, so nothing configures it.
  */

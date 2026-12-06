@@ -76,6 +76,10 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...valid, TEZG_SCANNER: 'virustotal' })).toThrow(/TEZG_SCANNER/);
     expect(() => loadConfig({ ...valid, ...r2, S3_SECRET_ACCESS_KEY: '' })).toThrow(/S3_SECRET_ACCESS_KEY: is required with TEZG_STORAGE=s3/);
     expect(() => loadConfig({ ...valid, ...r2, S3_BUCKET: 'Bad_Bucket' })).toThrow(/S3_BUCKET/);
+    // Impl-2 #71: Backblaze B2 signs with the region its endpoint names; S3_REGION, when set, still wins.
+    const b2 = { ...r2, S3_ENDPOINT: 'https://s3.us-east-005.backblazeb2.com' };
+    expect(loadConfig({ ...valid, ...b2 }).storage?.region).toBe('us-east-005');
+    expect(loadConfig({ ...valid, ...b2, S3_REGION: 'eu-central-003' }).storage?.region).toBe('eu-central-003');
     expect(() => loadConfig({ ...valid, RESEND_API_KEY: 're_x' })).toThrow(/EMAIL_FROM: is required with RESEND_API_KEY/);
     // Impl-2 #70: Brevo sends from one verified address; one sender at a time, and EMAIL_FROM must name an address.
     expect(loadConfig({ ...valid, BREVO_API_KEY: 'xkeysib-x', EMAIL_FROM: 'TEZG <tezg.app@example.com>' }).email)
