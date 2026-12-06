@@ -1,0 +1,40 @@
+# The production deploy of the backend (backend/docs/DEPLOY.md §5; decision log Impl-2 #69). The Vercel project
+# tezg-backend lives on its own Hobby account, which cannot link the GitHub account that owns this repository (one GitHub
+# account links to one Vercel account, and it is linked to another). So GitHub deploys it: once the Impl-2 quality gate
+# passes on a push to main, this job uploads backend/ and Vercel builds it there. A production build migrates the
+# database before `next build` (scripts/vercel-migrate.mjs); a failed migration fails the build and the previous
+# deployment keeps serving. A manual run deploys the chosen ref without waiting for the gate.
+#
+# Repository settings: the secret VERCEL_TOKEN (a token of the Vercel account, scoped to it) and the variables
+# VERCEL_ORG_ID and VERCEL_PROJECT_ID (backend/.vercel/project.json after `vercel link`).
+name: deploy
+
+on:
+  workflow_run:
+    workflows: [impl2-quality-gate]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Deploy to production (Vercel migrates, then builds)
+        run: npx --yes vercel@68 deploy --prod --yes --token "$VERCEL_TOKEN"

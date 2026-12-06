@@ -24,3 +24,7 @@ tools/lint/node_modules/
 
 # BE-2 development adapters: local file storage
 /.dev-storage/
+
+# The Vercel CLI link and the env it pulls
+/.vercel/
+.env*.local

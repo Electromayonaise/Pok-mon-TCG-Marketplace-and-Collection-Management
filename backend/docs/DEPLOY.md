@@ -28,7 +28,7 @@ These are the free plans as of December 2026; check them before signing up. None
 | Service | Free plan | What runs out first |
 |---|---|---|
 | Vercel Hobby (two projects) | Functions up to 300 s, a monthly allowance of CPU time and invocations | **Non-commercial use only.** Once TEZG charges commissions it needs Vercel Pro (20 USD a month) or another host (#55) |
-| Neon Free | 1 GB of storage per project; the compute sleeps after a few idle minutes | **The price history fills 1 GB in about three months** at the current load (#57). Once full, writes fail. A pending decision limits it |
+| Neon Free | 1 GB of storage per project; the compute sleeps after a few idle minutes | The price history: stored only when a price changes and thinned by age, it takes about 320 MB in the first year and about 85 MB a year after (#68). Once 1 GB is full, writes fail |
 | Cloudflare R2 | 10 GB stored, 1 M writes and 10 M reads a month, no egress fees | Asks for a payment method to enable R2, but charges nothing inside the allowance |
 | Resend | 3,000 emails a month, 100 a day | The daily cap, on a busy sign-up day |
 | GitHub Actions | Unlimited minutes on a public repository; 2,000 a month on a private one | About 1,000 minutes a month on a private repository: an hourly tick plus the daily catalog load |
@@ -91,7 +91,7 @@ Variables:
 
 ## 5. Vercel: the backend
 
-1. In Vercel, import **this repository** and set **Root Directory** to `backend`. Vercel reads `backend/vercel.json`:
+1. Create the Vercel project `tezg-backend` and link `backend/` to it (`vercel link --project tezg-backend` there). Vercel reads `backend/vercel.json`:
    - it installs with `npm ci`;
    - it builds with `scripts/vercel-migrate.mjs`, then `prisma generate`, then `next build`;
    - it runs the functions in `iad1`.
@@ -108,14 +108,14 @@ Variables:
    | `TEZG_SCANNER` | `sanitize` (#58) |
    | `RESEND_API_KEY`, `EMAIL_FROM` | step 2 |
 
-3. Deploy. A production build applies the pending migrations before it builds. If a migration fails, the build fails, and the previous deployment keeps serving. Preview builds skip the migration, so they never touch the production database. Give previews a Neon branch of their own if you want them to work.
+3. Deploy. GitHub deploys it, not Vercel's Git link: the Vercel account is its own Hobby account, and the GitHub account that owns the repositories is linked to another Vercel account; one GitHub account links to one Vercel account (#69). `.github/workflows/deploy.yml` runs once the Impl-2 quality gate passes on a push to `main`, or by hand. It uploads `backend/` with the Vercel CLI, and Vercel builds it. Set, in the repository's settings, the secret `VERCEL_TOKEN` (a token of the Vercel account) and the variables `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` (from `backend/.vercel/project.json`). A production build applies the pending migrations before it builds. If a migration fails, the build fails, and the previous deployment keeps serving. Preview builds skip the migration, so they never touch the production database. Give previews a Neon branch of their own if you want them to work.
 4. Note the production URL, for example `https://tezg-backend.vercel.app`. Vercel assigns another name if that one is taken.
 
 Every variable is described in `backend/.env.example`, and `src/shared-kernel/config.ts` refuses to start when one is malformed.
 
 ## 6. Vercel: the frontend
 
-1. In Vercel, import the **tezg-frontend** repository. Its `vercel.json` sets:
+1. Create the Vercel project `tezg-frontend` on the same account. The tezg-frontend repository deploys it the same way, from its own `.github/workflows/deploy.yml` after its quality gate, with the same secret and variables (its project's id). Its `vercel.json` sets:
    - the Vite build;
    - the SPA fallback;
    - the headers;
