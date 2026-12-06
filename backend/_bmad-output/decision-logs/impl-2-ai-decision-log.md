@@ -1777,3 +1777,22 @@
   - `docs/DEPLOY.md`: the price history's storage figure now follows #68, and §5 and §6 describe the GitHub Actions deploy instead of importing the repositories.
 - **Artifact changed:** backend: `.github/workflows/deploy.yml`, `backend/.gitignore`, `backend/docs/DEPLOY.md`; tezg-frontend: `.github/workflows/deploy.yml`.
 - **Decided by:** Mateo Rubio, on behalf of both.
+
+### 70. Verification email goes through Brevo until TEZG has its own domain, then Resend (deploy)
+
+- **Phase:** deploy, after #69, in the backend. This completes the production adapters of #52 on the free plans of #55.
+- **Options and choice:** Resend (#52) only sends from a domain verified with DNS records, and TEZG has no domain yet. Two options were weighed:
+  - **A.** Wait for the domain and keep Resend as the only sender. Sign-up could not send its verification email until then.
+  - **B.** Add a second sender on Brevo, whose free plan (300 emails a day, no card) sends from one verified address without a domain, and move to Resend once the domain exists.
+  - The agent recommended B. Martín chose **B**: the domain will come later, and Resend with it.
+- **AI output (summary):**
+  - `src/server/adapters/brevo-email.ts`: `BrevoEmailSender` posts the same es-CO message as Resend's to Brevo's `/v3/smtp/email`, with the key in the `api-key` header. It never logs the address or the link, and a failure names only Brevo's status. `EMAIL_FROM` is read as `Name <address>` or a bare address.
+  - `config.ts` reads `BREVO_API_KEY`. It requires `EMAIL_FROM` with it and refuses to start with both `BREVO_API_KEY` and `RESEND_API_KEY`, so the sender in use is never ambiguous. `EMAIL_FROM` must now name an address. `app/_server/runtime.ts` wires whichever sender is configured.
+  - Tests: the Brevo request and its failures, the sender parsing, and the new configuration rules.
+  - `docs/DEPLOY.md` §2 and `.env.example`: Brevo is the current sender, and switching to Resend means adding the domain, setting `RESEND_API_KEY` and removing `BREVO_API_KEY`. The trade-off is written down: mail from a free-mail address is more likely to land in spam.
+  - **Deploy progress, amending #69.**
+    - At Martín's explicit request, the agent accepted Neon's terms in the Vercel dashboard and created the `tezg-db` database: Free, `iad1`, no Neon Auth, *Production* only, prefix `DATABASE` so the backend gets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
+    - It created the `github-actions-tezg` Vercel token, scoped to the team and expiring in a year, and stored it as `VERCEL_TOKEN` in both repositories.
+    - It generated `BETTER_AUTH_SECRET`, `IP_HMAC_KEY` and `JOBS_SECRET` and stored them in Vercel as sensitive variables, and `JOBS_SECRET` in GitHub as well. It set `TEZG_PG_POOL_MAX`, `TEZG_CATALOG_SOURCE`, `TEZG_FX_SOURCE` and `TEZG_SCANNER`. No secret appeared in the conversation.
+- **Artifact changed:** backend: `src/server/adapters/brevo-email.ts` and its test, `src/shared-kernel/config.ts` and its test, `app/_server/runtime.ts`, `docs/DEPLOY.md`, `.env.example`.
+- **Decided by:** Martín, on behalf of both.
