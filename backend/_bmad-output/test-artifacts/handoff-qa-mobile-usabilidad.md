@@ -59,13 +59,17 @@
 
 Martín dice que **son solo ejemplos**: hace falta una pasada completa para que todo quede bien en celular.
 
+**En iPad también hay cosas raras de responsive**, según vio Martín. La tableta es un frente aparte que hay que probar, no solo el celular:
+- en vertical y en horizontal;
+- en el rango de 768 a 1366 px, donde los layouts saltan de una columna a varias (los breakpoints de 640, 720 y 960 px) y el header y los grids pueden quedar a medio camino.
+
 ## 5. Objetivo de esta sesión: QA, responsive y usabilidad con agentes
 
 La idea de Martín es despachar agentes en dos grupos y consolidar después.
 
 ### Grupo A: inspectores móviles (uno por área de la app, con contexto de código)
 
-Cada inspector revisa su área en celular, registra qué hay que corregir y propone el arreglo a nivel de componente o CSS (archivo y regla).
+Cada inspector revisa su área en celular y en iPad, registra qué hay que corregir y propone el arreglo a nivel de componente o CSS (archivo y regla).
 
 - **Áreas** (salen de `tezg-frontend/src/features/` más el shell):
   1. Shell y landing: header/nav, panel Apariencia, footer, vitrina.
@@ -79,7 +83,13 @@ Cada inspector revisa su área en celular, registra qué hay que corregir y prop
   9. Reviews y perfiles.
   10. Admin: cola de revisión, moderación, salud de jobs.
 - **Matriz de cada inspector:**
-  - viewports 360×800, 390×844, 414×896, 768×1024, y 1280 como control;
+  - celular: 360×800, 390×844 y 414×896;
+  - iPad en vertical y en horizontal:
+    - 768×1024 y 1024×768 (iPad mini o de 9.7");
+    - 820×1180 y 1180×820 (iPad Air);
+    - 1024×1366 y 1366×1024 (iPad Pro 12.9");
+    - usar los dispositivos de Playwright (`devices['iPad Mini']`, `devices['iPad Pro 11']`, también en landscape) para tener touch y user agent de iPad;
+  - 1280 como control de escritorio;
   - looks CRT y classic, en día y noche, con efectos encendidos y apagados.
 - **Qué buscar:**
   - overflow horizontal: `document.documentElement.scrollWidth > innerWidth`;
@@ -101,8 +111,9 @@ Cada inspector revisa su área en celular, registra qué hay que corregir y prop
   - si lograron la tarea, cuántos pasos les tomó y dónde dudaron;
   - textos confusos;
   - mejoras de **UX** y también de **UI** ("esto se vería mejor de otra manera").
-- **Personas sugeridas** (todas en celular salvo que se indique otra cosa):
+- **Personas sugeridas** (todas en celular salvo que se indique otra cosa; repartir algunas en iPad):
   - **Coleccionista casual, 16 años:** busca su Charizard y quiere saber cuánto vale.
+  - **Coleccionista con iPad en el sofá:** en horizontal, arma su binder y revisa la valoración de su colección.
   - **Vendedor individual:** se registra y publica una carta para vender.
   - **Dueño de una tienda física en Medellín:** solicita verificar su tienda.
   - **Comprador desconfiado:** revisa la reputación de un vendedor antes de ofertar.
@@ -137,7 +148,7 @@ Cada inspector revisa su área en celular, registra qué hay que corregir y prop
 
 1. **Presentar el backlog a Martín** con una recomendación de qué arreglar primero (P0 y P1 del shell y el header primero, porque se ven en todas las páginas).
 2. **Arreglar en `tezg-frontend`** en una rama nueva (por ejemplo `fix/mobile-pass`):
-   - agregar a Playwright un proyecto con viewport móvil (por ejemplo 390×844) en `screens.spec.ts`, más una aserción de "sin overflow horizontal" por pantalla, para que la regresión quede cubierta;
+   - agregar a Playwright proyectos con viewport móvil (por ejemplo 390×844) y de iPad (por ejemplo 820×1180 y 1180×820) en `screens.spec.ts`, más una aserción de "sin overflow horizontal" por pantalla, para que la regresión quede cubierta;
    - correr `npm run gate`, verificar en `vite build` + `vite preview` y comparar capturas antes y después.
 3. **Registrar la decisión en el decision log** como #73, Mateo Rubio, on behalf of both.
 4. **Preguntar antes del push a main**, porque el push despliega.
