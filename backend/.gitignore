@@ -28,3 +28,8 @@ tools/lint/node_modules/
 # The Vercel CLI link and the env it pulls
 /.vercel/
 .env*.local
+
+# QA 2026-12: the raw screenshots (about 530 MB) stay on the machine that took them; the reports describe them and
+# shots/after holds the screenshots after batch 1 (decision log Impl-2 #73)
+/_bmad-output/test-artifacts/qa-2026-12/shots/*
+!/_bmad-output/test-artifacts/qa-2026-12/shots/after/

@@ -1855,3 +1855,50 @@
   - `docs/DEPLOY.md` states where each half runs and how it deploys.
 - **Artifact changed:** backend: `test-support/demo/seed.demo.ts`, `.github/workflows/jobs-tick.yml`, `docs/DEPLOY.md`; tezg-frontend: `contract/openapi.yaml`, `src/api/schema.gen.ts`, `src/api/mocks/handlers.ts`, `src/features/shop/shop.module.css`, `index.html`, `scripts/check-bundle.mjs`.
 - **Decided by:** Martín, on behalf of both.
+
+### 73. The QA pass on phones, the iPad and usability becomes a backlog, and its first batch unblocks the tasks that failed in silence (QA, tezg-frontend)
+
+- **Phase:** QA after the first production deploy (#72), working from `test-artifacts/handoff-qa-mobile-usabilidad.md`. The fixes are in tezg-frontend, on the branch `fix/mobile-pass`.
+- **Options and choice:**
+  - **Order of the pass.** The agent recommended running the 10 inspectors (group A) before the 9 personas (group B), on the local stack with the demo seed. Only `persona-casual` ran against production. Mateo chose that, and asked to launch subagents a few at a time, because a batch had been cut off by the usage limit. From then on, no more than two ran at once.
+  - **Scope of the fixes.** The backlog plans four batches: 1 unblocks the tasks and fixes what crosses screens, 2 covers primitives and patterns, 3 goes area by area, and B is backend and contract.
+    - **A.** Batch 1 only, verified and deployable on its own.
+    - **B.** Batches 1 and 2 together.
+    - **C.** Batch 1 plus the backend items it touches.
+    - The agent recommended A: it removes the three P0s that blocked personas (VEN, TRA, TEC) and keeps the change small enough to review before it goes to production. Mateo chose **A**.
+  - **BL-53, editing the seller profile.** The individual seller profile is write-once. `claimSellerTrack` refuses a second write with `IndividualSellerProfileAlreadyComplete`, and no procedure returns the saved phone or city. A real edit with the profile prefilled needs a new backend procedure. Within the batch-1 scope, the agent did the frontend half now and moved the edit to batch B, as BL-53 (BE). Before, a seller with a complete profile who opened that step got a form that could only fail. Now they read what buyers see, that it cannot be changed from TEZG yet, and links to publish and to their profile. A store account reads that it sells as a store.
+- **AI output (summary):**
+  - **The QA pass.** There are 19 reports and screenshots in `test-artifacts/qa-2026-12/`. `BACKLOG.md` merges 278 raw findings into 93 items: 3 P0, 34 P1, 40 P2, 12 P3 and 4 product decisions. The personas averaged 5.0/10. The backlog names five root causes and ships the e2e checks for each batch.
+  - **Batch 1 in tezg-frontend:**
+    - **BL-52 and BL-61 (P0).** The card search in Publicar and the term editor in an offer or counteroffer were forms nested inside the outer form. Pressing Enter or Buscar submitted the outer one. The new `SearchField` pattern is a `role="search"` region in which Enter runs the search.
+    - **BL-26.** Publishing without a card, or sending an empty offer or counteroffer, now shows the error under the field and in an ErrorSummary instead of doing nothing. `isEmptyTerms` guards the submit.
+    - **BL-53.** The frontend half, described above.
+    - **BL-01 to BL-05:**
+      - Below 1024 px the header is one row with a Menú button. The button opens a `dialog` drawer that holds the navigation, Apariencia and the session, and closes on Escape, on its backdrop and on navigation.
+      - The header and footer controls measure at least 44 px.
+      - The Apariencia panel fits the screen and closes on Escape and on an outside tap.
+      - On short screens the header stops being sticky. `scroll-padding-top` follows its real height through `--header-h`.
+      - The viewport uses `viewport-fit=cover` and `interactive-widget=resizes-content`, and the header pads for the safe areas.
+    - **BL-23 and BL-24.** A banner wraps long unbroken text. The upload zone wraps long file names, has its own "Elegir archivo" button, and offers "Intentar de nuevo" after a failed upload. The new texts have English in `en.ts`.
+  - **Tests:**
+    - `playwright.config.ts` adds the projects `mobile` (Pixel 7), `ipad-portrait` (820×1180) and `ipad-landscape` (1180×820). Each runs `screens.spec.ts` and the new `mobile.spec.ts`.
+    - `e2e/layout.ts` measures horizontal overflow against the device width. It skips content inside a scrolling container and fixed elements. The old `scrollWidth - clientWidth` check missed overflow under `overflow-x: clip`. Every screen in `screens.spec.ts` asserts at most 1 px.
+    - `mobile.spec.ts` covers:
+      - header height and touch targets, as a visitor and as Camila;
+      - the drawer and the Apariencia panel;
+      - an 80-character email in a banner and a 120-character file name in the upload zone;
+      - Publicar without a card, and Enter in its search;
+      - an empty offer;
+      - Valentina's complete profile.
+    - Screenshots after the fixes are in `qa-2026-12/shots/after/`.
+  - **What the new projects caught.** The first full run had no horizontal overflow, but two axe failures that only small screens show, both older than this batch:
+    - On a phone, the stacked DataTable in `/admin/auditoria` scrolled sideways, because a long id could not shrink its `1fr` column (`scrollable-region-focusable`). A stacked cell now uses `minmax(0, 1fr)` and `overflow-wrap: anywhere`, so the id wraps inside its card.
+    - In the Classic day look, the binder's quantity badge drew dark text on `--contrast`, a dark teal there (`color-contrast`). It now sits on `--contrast-fill`, as the dark looks already did.
+    - UJ-4 failed too, but only because an earlier run had already approved Pokeparadise in the local database. After `npm run seed:demo` it passed.
+  - **Verification:** on the freshly seeded local stack, against a production build (`vite preview`):
+    - `npm run gate` passed: 16 vitest files, 110 tests and the bundle check.
+    - All four Playwright projects passed: 102 tests. One was skipped on purpose: the drawer test does not apply to the iPad on its side, which keeps the desktop header.
+- **Artifact changed:**
+  - backend: `_bmad-output/test-artifacts/qa-2026-12/` (19 reports, `BACKLOG.md` with the backend half of BL-53 in batch B, `shots/after/`), `.gitignore`. The raw screenshots, about 530 MB of full-page PNGs, would weigh down the public history for good, so they stay on the machine that took them. The agent chose that as the default.
+  - tezg-frontend: `index.html`, `playwright.config.ts`, `e2e/layout.ts`, `e2e/mobile.spec.ts`, `e2e/screens.spec.ts`, `src/app/layouts/{Shell.tsx,LookSwitch.tsx,layouts.module.css}`, `src/ui/patterns/{SearchField.tsx,UploadDropzone.tsx,patterns.module.css}`, `src/features/collections/binder.module.css`, `src/features/selling/SellingPages.tsx`, `src/features/trading/{TermsEditor.tsx,TradingPages.tsx}`, `src/i18n/en.ts`, `src/theme/base.css`, `src/pages/privacy.module.css`.
+- **Decided by:** Mateo Rubio, on behalf of both.
