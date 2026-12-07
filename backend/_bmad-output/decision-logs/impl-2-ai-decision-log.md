@@ -1902,3 +1902,20 @@
   - backend: `_bmad-output/test-artifacts/qa-2026-12/` (19 reports, `BACKLOG.md` with the backend half of BL-53 in batch B, `shots/after/`), `.gitignore`. The raw screenshots, about 530 MB of full-page PNGs, would weigh down the public history for good, so they stay on the machine that took them. The agent chose that as the default.
   - tezg-frontend: `index.html`, `playwright.config.ts`, `e2e/layout.ts`, `e2e/mobile.spec.ts`, `e2e/screens.spec.ts`, `src/app/layouts/{Shell.tsx,LookSwitch.tsx,layouts.module.css}`, `src/ui/patterns/{SearchField.tsx,UploadDropzone.tsx,patterns.module.css}`, `src/features/collections/binder.module.css`, `src/features/selling/SellingPages.tsx`, `src/features/trading/{TermsEditor.tsx,TradingPages.tsx}`, `src/i18n/en.ts`, `src/theme/base.css`, `src/pages/privacy.module.css`.
 - **Decided by:** Mateo Rubio, on behalf of both.
+
+### 74. The landing title on the iPad loses the box around it and takes the whole width (QA, tezg-frontend)
+
+- **Phase:** QA after batch 1 (#73) went to production. Martín sent a screenshot from an iPad held upright, in the CRT look, saying the landing title looked bad. The fix is in tezg-frontend, on the branch `fix/ipad-hero-title`.
+- **Options and choice:** Martín asked for the fix and named no approach, so there was no choice menu. The agent chose the two changes below as the default. The second goes beyond the screenshot: it also gives the one-column hero to tablets up to 1199 px held upright.
+- **AI output (summary):**
+  - **The box.** After a route change `PageHeading` focuses the h1 (`tabindex="-1"`), so a screen reader starts at the title. `base.css` drew the focus ring on `h1:focus-visible`. Safari matches `:focus-visible` for a `focus()` made before any tap, so on the iPad the title showed a white rectangle. Now an h1 with `tabindex="-1"` never draws an outline. It cannot be reached with Tab, and SC 2.4.7 asks for a visible ring on controls, not on a heading.
+  - **The width.** Two causes, depending on the iPad:
+    - At 820 px (iPad Air) the hero is already one column. The CRT title kept the `max-width: 15ch` it has next to the hand of cards. The one-column hero now sets `max-width: none` in both looks, and `text-wrap: balance` keeps the lines even: two lines at 820 px.
+    - At 1024 px upright (iPad Pro) the hero was still two columns. The title sat in four short lines over a small hand of cards, and much of the screen stayed empty. The hero, and only the hero, now goes to one column at `(max-width: 899px), (orientation: portrait) and (max-width: 1199px)`, along with its scrim. The rest of the landing keeps its breakpoints. The iPad on its side (1180×820) keeps the two columns of a desktop.
+  - **Not changed.** The agent checked whether the header overflowed with classic scrollbars, which an earlier measurement had suggested. At 375 px the Menú button ends at 351 of 360 px, so nothing was changed.
+- **Verification:** against a production build (`vite preview`) on the local stack:
+  - `npm run gate` passed: 16 vitest files, 110 tests and the bundle check.
+  - `screens.spec.ts` and `mobile.spec.ts` passed on the four Playwright projects: 89 tests, plus the drawer test skipped on purpose on the iPad on its side.
+  - Measured in the browser, in the CRT look: at 820×1180 and at 1024×1366 the title is two lines across the full width, with no outline after `focus()`. At 1024×1366 the Classic look is two lines as well. At 1180×820 the hero keeps its 12 columns. No page overflows sideways.
+- **Artifact changed:** tezg-frontend: `src/theme/base.css`, `src/pages/landing.module.css`.
+- **Decided by:** Martín, on behalf of both.
