@@ -1919,3 +1919,62 @@
   - Measured in the browser, in the CRT look: at 820×1180 and at 1024×1366 the title is two lines across the full width, with no outline after `focus()`. At 1024×1366 the Classic look is two lines as well. At 1180×820 the hero keeps its 12 columns. No page overflows sideways.
 - **Artifact changed:** tezg-frontend: `src/theme/base.css`, `src/pages/landing.module.css`.
 - **Decided by:** Martín, on behalf of both.
+
+### 75. QA batch 2: touch targets, forms that name their fields, mobile tables, the fx values and CRT contrast (QA, tezg-frontend)
+
+- **Phase:** QA batch 2 of the 93-item backlog (`qa-2026-12/BACKLOG.md`), after the iPad fix (#74). It was checked in production first: the landing title there shows no focus box and takes the full width on the iPad. The work is in tezg-frontend, on the branch `fix/qa-batch-2`.
+- **Options and choice:** the agent offered one PR with six commits, one per group, or one PR per group. Mateo chose one PR with six commits.
+- **AI output (summary):**
+  - **Group 1, touch targets and keyboards** (BL-09, BL-10, BL-14, BL-15, BL-18, VEN-09):
+    - every control in a page reaches 44 px: checkboxes, standalone links, summaries, segmented controls, stacked table links and calls to action;
+    - listing and row cards are clickable as a whole;
+    - each field type brings its phone keyboard;
+    - fields use 16 px text on touch screens, so iOS does not zoom in;
+    - `screens.spec.ts` sweeps for targets under 44 px on phone widths.
+  - **Group 2, tables, tabs and rails** (BL-19, BL-20, ADM-11):
+    - from 768 px a wide table scrolls inside its own focusable region, with a shadow at each edge that has more content;
+    - below 768 px its rows stack into cards;
+    - section tabs and rails are one row that scrolls sideways;
+    - the section body is one `minmax(0, 1fr)` column, which fixed the sideways overflow of `/tienda` and `/admin` on phones.
+  - **Group 3, forms** (BL-21, BL-22 and 13 report items):
+    - `useAction` takes a field map: a refusal names each field by its label, links to its input from the error summary and marks it inline;
+    - only issues with no field of their own stay in the banner;
+    - the shop application checks consent and documents on the client;
+    - the seller phone takes 10 digits, with or without +57;
+    - focus lands where the person acts next.
+  - **Group 4, the fx adapters** (BL-12, BL-13, BL-16, ORD-10):
+    - a negative count reads «−$1.200»;
+    - the wishlist heart shows no «0»;
+    - touching the chosen star no longer clears a rating;
+    - each star is named in Spanish, through a `starLabels` patch to the vendored PeekRating, recorded in `PATCHES.md`;
+    - averages draw to the half star;
+    - the bell's focus ring is drawn on a wrapper outside its clip, and the bell and the seal move only at effects full;
+    - in CRT, button brackets are non-breaking and out of the accessible name, and buttons keep a fill;
+    - on a phone an order step's date goes under its label.
+  - **Group 5, dialogs and small screens** (BL-17, BL-25, BL-27, BL-29, BL-30, BL-31, TEC-06, IPD-13):
+    - every ConfirmDialog has its own title id;
+    - a shared `useDisclosure` closes Apariencia and the binder «•••» menu with Escape (focus goes back to the summary only from inside) and with a press outside;
+    - the binder menu opens downward;
+    - the password fields have a «Mostrar» toggle;
+    - the pager shows arrows under 480 px, with its words kept for screen readers;
+    - the actions in Mis publicaciones name the listing they act on.
+  - **Group 6, CRT contrast** (the front-end half of BL-11, MAY-12):
+    - `--ink-secondary` and `--status-inert` in crtNight go from `#8E6FD1` to `#9F84E3`: 6.5:1 on the base and 5.6:1 on `--accent-soft`, where the old value read 4.37:1;
+    - the holo art of card detail and the photo of a scanned page sit above the VHS layer;
+    - the `.qty` badge already read 14.5:1;
+    - the default look for new accounts (D-04) stays a product decision, outside this PR.
+  - **Review:** one code-review agent read the diff. The agent fixed these findings within their groups:
+    - the error summary took focus whenever its item count changed, even while the person was filling the form. Now only a submit moves focus to it;
+    - an Escape meant for another field closed every open disclosure and moved focus. Now focus only returns from inside, and an Escape already handled is ignored;
+    - a JSDoc comment had been displaced;
+    - quiet buttons got a fill in CRT.
+  - **Accepted as they are:**
+    - The `policy` link in the reasons admin points at the days field, which is hidden for a barred reason. A barred policy has no value the server can refuse, so the link is never shown.
+    - The table region keeps its tab stop when its rows stack on a phone.
+    - The scroll shadows fall back to `--surface-base` on surfaces other than cards.
+- **Verification:** on the freshly seeded local stack, against a production build (`vite preview`):
+  - `npm run gate` passed: 24 vitest files, 131 tests and the bundle check.
+  - Before the review fixes, all four Playwright projects passed: 102 tests, plus the drawer test skipped on purpose on the iPad on its side.
+  - After the review fixes, the gate and all four projects passed again on a new build: 102 passed and the same 1 skipped.
+- **Artifact changed:** tezg-frontend, 57 files: the primitives (`TextField`, `Checkbox`, `ConfirmDialog`, `nav`, `useDisclosure`), the patterns (`useAction`, `ErrorSummary`, `DataTable`, `Rating`), `ui/fx/adapters.tsx` and its vendored PeekRating, the form pages of collections, selling, the shop, admin and trading, `theme/tokens.css`, `docs/THEMES.md`, `i18n/en.ts`, and the unit and e2e tests.
+- **Decided by:** Mateo Rubio, on behalf of both.

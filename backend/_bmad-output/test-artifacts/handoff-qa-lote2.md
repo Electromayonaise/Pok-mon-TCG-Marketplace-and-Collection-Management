@@ -1,6 +1,6 @@
 # Handoff: QA 2026-12, después del Lote 1 y del arreglo del título en iPad
 
-Fecha: 2026-12-07. Sigue a `handoff-qa-mobile-usabilidad.md`. El backlog completo está en `qa-2026-12/BACKLOG.md` y el decision log va hasta Impl-2 #74.
+Fecha: 2026-12-07. Sigue a `handoff-qa-mobile-usabilidad.md`. El backlog completo está en `qa-2026-12/BACKLOG.md` y el decision log va hasta Impl-2 #75.
 
 ## Estado
 
@@ -9,16 +9,19 @@ Fecha: 2026-12-07. Sigue a `handoff-qa-mobile-usabilidad.md`. El backlog complet
   - El PR #4 de tezg-frontend tuvo el CI en verde (gate y e2e), y `main` se adelantó a `848ce00` y se subió el 2026-12-07.
 - El repo del backend está en la rama `feat/production-adapters`, con la entrada #74 del log ya subida.
 
-## PENDIENTE DE REVISAR (primero, antes de seguir)
+## Actualización 2026-12-08: Lote 2 hecho, falta subirlo
 
-El deploy de `848ce00` quedó **sin verificar**. Al hacer push a main corre de nuevo el quality-gate, de unos 25 min con e2e, y después `deploy.yml`. La sesión cerró antes de que terminaran.
-
-1. En `A:\Deployments\tezg-frontend`, ejecutar `gh run list --branch main --limit 4`. Tanto «Quality gate» como «Deploy» de `848ce00` deben aparecer como `success`.
-2. Si alguno falló, revisarlo con `gh run view <id> --log-failed`. Producción seguiría en `4ed2b08`, el Lote 1, que funciona.
-3. Si pasaron, revisar https://tezg-frontend.vercel.app/ en el look CRT a 820×1180 y 1024×1366:
-   - el título debe verse en 2 líneas a todo el ancho y sin recuadro;
-   - a 1180×820 el inicio debe seguir en dos columnas.
-4. Si es posible, confirmarlo en el iPad real de Martín, en Safari.
+- **Deploy de `848ce00`:** quedó verificado. El quality-gate y el deploy salieron `success`, y en producción el título se ve bien en el iPad.
+- **Lote 2** (decision log **#75**, de Mateo): está completo en tezg-frontend, en la rama `fix/qa-batch-2`, con 6 commits (uno por grupo) **sin subir**.
+  - Pasaron `npm run gate` (24 archivos de vitest, 131 tests) y los 4 proyectos de Playwright (102 pasados y 1 saltado a propósito).
+  - Una revisión de código encontró problemas; los arreglos ya están dentro de sus grupos.
+- **Siguiente:**
+  1. Con permiso: push de `fix/qa-batch-2` y abrir el PR en tezg-frontend.
+  2. Con el CI en verde y con permiso: fast-forward de main, que despliega.
+  3. Verificar el deploy en producción, igual que se hizo con `848ce00`.
+  4. Push del backend (`feat/production-adapters`, con la #75) cuando se apruebe.
+  5. Después, el Lote 3 o el Lote B.
+- **Pendiente de producto:** D-04, el look por defecto para cuentas nuevas (BL-11).
 
 ## Siguiente: Lote 2, primitivas y patrones (frontend)
 
