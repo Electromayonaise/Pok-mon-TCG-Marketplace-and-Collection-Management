@@ -1976,5 +1976,9 @@
   - `npm run gate` passed: 24 vitest files, 131 tests and the bundle check.
   - Before the review fixes, all four Playwright projects passed: 102 tests, plus the drawer test skipped on purpose on the iPad on its side.
   - After the review fixes, the gate and all four projects passed again on a new build: 102 passed and the same 1 skipped.
+- **Shipping:** the branch went up as PR #5 of tezg-frontend.
+  - The CI e2e run failed on one test: the developer index rows under `/dev` were 25 px links on a phone. CI serves the vite dev server, where `/dev` exists; a local `vite preview` build leaves it out, so the local run had not caught it.
+  - A seventh commit (`bc39538`) wraps each row's link in an `h3` whose link covers the row, as the other lists do. Against `vite dev`, the admin tests on mobile and desktop passed (6), and the PR's gate and e2e then passed.
+  - `main` was fast-forwarded to `bc39538`, which deploys. The backend `main` moved to this repo's docs head the same day; its `nfr-k6` job failed once on load thresholds on a docs-only push, passed on a rerun, and the backend deployed.
 - **Artifact changed:** tezg-frontend, 57 files: the primitives (`TextField`, `Checkbox`, `ConfirmDialog`, `nav`, `useDisclosure`), the patterns (`useAction`, `ErrorSummary`, `DataTable`, `Rating`), `ui/fx/adapters.tsx` and its vendored PeekRating, the form pages of collections, selling, the shop, admin and trading, `theme/tokens.css`, `docs/THEMES.md`, `i18n/en.ts`, and the unit and e2e tests.
 - **Decided by:** Mateo Rubio, on behalf of both.
