@@ -114,19 +114,34 @@ describe('VAL-2 — valuationTrend (contracts.md §11)', () => {
     expect(result).toMatchObject({ period: 30, start: new Date(w.clock.now().getTime() - 30 * DAY).toISOString(), valueAtStartCop: 40_000, valueNowCop: 45_000, changeCop: 5_000, changePercentHundredths: 1_250, marketChangePercentHundredths: 1_250, label: 'current-cards-were-worth' });
   });
 
-  it('[VAL-2.I1] a zero baseline (empty, all unpriced, all new) is null with ValuationNoBaseline, never NaN or Infinity (NFR-VAL-1)', async () => {
+  it('[VAL-2.I1] a zero baseline (empty, all unpriced, nothing priced at the start) is null with ValuationNoBaseline, never NaN or Infinity (NFR-VAL-1)', async () => {
     await owner();
     await collection(db, { id: id('unpriced'), ownerId: id('valentina'), name: 'Sin precio' });
     await entry(db, { id: id('u1'), collectionId: id('unpriced'), catalogEntryId: id('nopr') });
-    await collection(db, { id: id('new'), ownerId: id('valentina'), name: 'Nuevas' });
-    await entry(db, { id: id('n1'), collectionId: id('new'), catalogEntryId: id('char'), acquiredAt: '2026-09-30' });
-    const { val } = setup({ [id('char')]: [{ observedAt: at(-40 * DAY), cop: 40_000 }] });
-    for (const c of [id('coll1'), id('unpriced'), id('new')]) {
+    await collection(db, { id: id('late'), ownerId: id('valentina'), name: 'Recien cotizadas' });
+    await entry(db, { id: id('l1'), collectionId: id('late'), catalogEntryId: id('late'), acquiredAt: '2026-08-01' });
+    const { val } = setup({ [id('late')]: [{ observedAt: at(-DAY), cop: 40_000 }] });
+    for (const c of [id('coll1'), id('unpriced'), id('late')]) {
       const r = await val.valuationTrend({ collectionId: c, period: 30, actorId: id('valentina') });
       expect(r.changePercentHundredths).toBeNull();
       expect(Number.isFinite(r.changeCop)).toBe(true);
       explainAssert(r.decision, { code: 'ValuationNoBaseline', rule: 'FR-VAL-2', inputs: { valueAtStartCop: 0 } });
     }
+  });
+
+  it('[VAL-2.Q2] (QA 2026-12, BL-47) a card added today counts at its price at the start, so it is not growth; a card first priced after the start is left out and counted', async () => {
+    await owner();
+    await entry(db, { id: id('e1'), collectionId: id('coll1'), catalogEntryId: id('char'), acquiredAt: '2026-08-01' });
+    await entry(db, { id: id('e2'), collectionId: id('coll1'), catalogEntryId: id('mew'), acquiredAt: '2026-10-01', position: 1 });
+    await entry(db, { id: id('e3'), collectionId: id('coll1'), catalogEntryId: id('late'), acquiredAt: '2026-08-01', position: 2 });
+    const { val } = setup({
+      [id('char')]: [{ observedAt: at(-40 * DAY), cop: 40_000 }, { observedAt: at(-DAY), cop: 45_000 }],
+      [id('mew')]: [{ observedAt: at(-40 * DAY), cop: 100_000 }],
+      [id('late')]: [{ observedAt: at(-DAY), cop: 60_000 }],
+    });
+    const result = await val.valuationTrend({ collectionId: id('coll1'), period: 30, actorId: id('valentina') });
+    // 140,000 → 145,000 is +3.57 %, not the +262.50 % of a past value without the card added today.
+    expect(result).toMatchObject({ valueAtStartCop: 140_000, valueNowCop: 145_000, changeCop: 5_000, changePercentHundredths: 357, marketChangePercentHundredths: 1_250, pricedSinceStartEntries: 1 });
   });
 
   it('[VAL-2.P2] a 14-day period is InvalidValuationPeriod (400)', async () => {

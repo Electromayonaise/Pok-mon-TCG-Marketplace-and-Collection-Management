@@ -37,7 +37,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | P1 risks PASS | 100 % | 7 / 7 | MET |
 | P2 risks PASS | 100 % | 1 / 1 | MET |
 | §14 AD rows PASS | 100 % | 62 / 62 | MET |
-| Test ids enforced green | 100 % | 434 / 434 | MET |
+| Test ids enforced green | 100 % | 435 / 435 | MET |
 | Unmapped requirements (no test or no story; a waived NFR maps to its waiver) | 0 | 0 | MET |
 | Static checks (ids defined, risks registered, statuses known) | 0 problems | 0 | MET |
 
@@ -74,8 +74,8 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | NFRs with a test | 55 / 56 |
 | NFR evidence status (an NFR with two statuses counts under each) | Green — ATDD: 37; Green — gate: 9; Green — benchmark: 17; Deferred — launch: 3 |
 | Contract clauses | 116 |
-| Test ids (Vitest) / enforced green / red | 434 / 434 / 0 |
-| `solu2-atdd`: files / `it` blocks | 27 / 387 |
+| Test ids (Vitest) / enforced green / red | 435 / 435 / 0 |
+| `solu2-atdd`: files / `it` blocks | 27 / 388 |
 | `solu2-nfr`: files / `it` blocks | 15 / 30 |
 | `solu2-fitness`: files / `it` blocks | 2 / 13 |
 | Playwright journeys: specs / tests | 4 / 6 |
@@ -173,7 +173,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | FR-COL-6 | Wishlist, separate from collections (CAP-13, CAP-14); clauses S-FR-COL-6 | 11.5 (done), 11.6 (done) | 2: `S-FR-COL-6.f`, `S-FR-COL-6.h` | `atdd/col_supporting.test.ts` | `col-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 2/2 | PASS |
 | FR-COL-7 | Exactly one post-purchase prompt per closed order (CAP-27); clauses COL-1, COL-2, COL-1.list | 11.3 (done), 11.4 (done) | 11: `COL-1.dismiss.f`, `COL-1.dismiss.h`, `COL-1.list.h` +8 | `atdd/col_contracts.test.ts` | `col-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 11/11 | PASS |
 | FR-VAL-1 | Current value in integer COP (CAP-9); clauses VAL-1 | 12.1 (done), 12.3 (done), 12.4 (done) | 5: `VAL-1.I1`, `VAL-1.I2`, `VAL-1.MEC` +2 | `atdd/val_contracts.test.ts` | `val-domain.test.ts`, `val.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 5/5 | PASS |
-| FR-VAL-2 | Period trend with a defined zero baseline (CAP-9, CAP-3); clauses VAL-2 | 12.2 (done), 12.3 (done), 12.4 (done), 12.5 (done) | 4: `VAL-2.I1`, `VAL-2.I3`, `VAL-2.P2` +1 | `atdd/val_contracts.test.ts` | `val-domain.test.ts`, `val.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 4/4 | PASS |
+| FR-VAL-2 | Period trend with a defined zero baseline (CAP-9, CAP-3); clauses VAL-2 | 12.2 (done), 12.3 (done), 12.4 (done), 12.5 (done) | 5: `VAL-2.I1`, `VAL-2.I3`, `VAL-2.P2` +2 | `atdd/val_contracts.test.ts` | `val-domain.test.ts`, `val.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 5/5 | PASS |
 | FR-VAL-3 | Unpriced and stale items (CAP-9, CAP-12); clauses VAL-1 | 12.1 (done), 12.3 (done), 12.4 (done) | 5: `VAL-1.I1`, `VAL-1.I2`, `VAL-1.MEC` +2 | `atdd/val_contracts.test.ts` | `val-domain.test.ts`, `val.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 5/5 | PASS |
 | FR-VAL-4 | Value history series (CAP-9); clauses VAL-3 | 12.2 (done), 12.4 (done), 12.5 (done) | 4: `VAL-3.I2`, `VAL-3.P1`, `VAL-3.Q1` +1 | `atdd/val_contracts.test.ts` | `val-domain.test.ts`, `val.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 4/4 | PASS |
 | FR-VAL-5 | Money-shape separation (CAP-3, CAP-9); clauses VAL-1 | 12.1 (done), 12.3 (done), 12.4 (done) | 5: `VAL-1.I1`, `VAL-1.I2`, `VAL-1.MEC` +2 | `atdd/val_contracts.test.ts` | `val-domain.test.ts`, `val.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 5/5 | PASS |
@@ -214,7 +214,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | NFR-TRD-1 | (mandatory edge case): | Reliability (MEC) | 10.3 (done), 10.4 (done) | `TRD-1.MEC` | 9 | `atdd/trd_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 9/9 | Green — ATDD | PASS |
 | NFR-MSG-4 | (mandatory edge case): | Correctness (MEC) | 9.1 (done), 9.2 (done), 9.3 (done), 9.5 (done) | `MSG-2.MEC`, `MSG-3.MEC` | 10 | `atdd/msg_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 10/10 | Green — ATDD | PASS |
 | NFR-COL-1 | (mandatory edge case): | Reliability (MEC) | 11.3 (done), 11.4 (done) | `COL-1.MEC`, `COL-2.I1` | 11 | `atdd/col_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 11/11 | Green — ATDD | PASS |
-| NFR-VAL-1 | (mandatory edge case): | Correctness (MEC) | 12.1 (done), 12.2 (done), 12.3 (done), 12.4 (done), 12.5 (done) | `VAL-1.MEC`, `VAL-2.I1`, `VAL-2.I3` | 9 | `atdd/val_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 9/9 | Green — ATDD | PASS |
+| NFR-VAL-1 | (mandatory edge case): | Correctness (MEC) | 12.1 (done), 12.2 (done), 12.3 (done), 12.4 (done), 12.5 (done) | `VAL-1.MEC`, `VAL-2.I1`, `VAL-2.I3` | 10 | `atdd/val_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 10/10 | Green — ATDD | PASS |
 | NFR-REP-1 | (mandatory edge case): | Reliability (MEC) | 13.1 (done), 13.2 (done), 13.3 (done), 13.4 (done), 13.5 (done) | `REP-1.MEC`, `REP-3.MEC` | 22 | `atdd/rep_contracts.test.ts`, `atdd/rep_reads.test.ts` | `gate:atdd-red:impl1` › gate | green 22/22 | Green — ATDD | PASS |
 | NFR-IDN-1 | getCapabilities | Performance | 2.3 (done), 2.5 (done) | `NFR-IDN-1.capabilities`, `NFR-IDN-1.eligibility`, `NFR-IDN-1.sellerKinds` | 3 | `nfr/idn1_latency.test.ts` | `gate:nfr-red:impl1` › gate | green 3/3 | Green — benchmark | PASS |
 | NFR-IDN-3 | 0 procedures accept a client-supplied role | Security | 1.1 (done) | `SYS-8.R2.static`, `SYS-8.R2` | 2 | `atdd/sys_contracts.test.ts`, `fitness/sys_fitness.test.ts` | `gate:atdd-red:impl1` › gate; `test:fitness:solu2` › gate | green 2/2 | Green — gate | PASS |
@@ -244,7 +244,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | NFR-COL-2 | a binder page render (sorted | Performance | 11.5 (done) | `NFR-COL-2.binder`, `NFR-COL-2.wishlist` | 2 | `nfr/col2_latency.test.ts` | `gate:nfr-red:impl1` › gate | green 2/2 | Green — benchmark | PASS |
 | NFR-COL-3 | there are 0 CatalogEntry writes from collections | Integrity | 1.4 (done), 11.5 (done) | `SYS-AD8`, `S-FR-COL-3.h` | 2 | `atdd/col_supporting.test.ts`, `fitness/sys_fitness.test.ts` | `gate:atdd-red:impl1` › gate; `test:fitness:solu2` › gate | green 2/2 | Green — gate, Green — ATDD | PASS |
 | NFR-VAL-2 | current value plus the 30-day trend for 500 entries takes p95 ≤ 1,500 ms | Performance | 12.1 (done), 12.2 (done), 12.3 (done), 12.4 (done), 12.5 (done) | `NFR-VAL-2.current`, `NFR-VAL-2.trend`, `NFR-VAL-2.history` | 12 | `atdd/val_contracts.test.ts`, `nfr/val2_latency.test.ts` | `gate:atdd-red:impl1` › gate; `gate:nfr-red:impl1` › gate | green 12/12 | Green — benchmark | PASS |
-| NFR-VAL-3 | 0 floating-point operations on COP in valuation code | Correctness (money) | 12.1 (done), 12.2 (done), 12.3 (done), 12.4 (done), 12.5 (done) | `VAL-1.I1`, `VAL-2.I3` | 9 | `atdd/val_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 9/9 | Green — ATDD | PASS |
+| NFR-VAL-3 | 0 floating-point operations on COP in valuation code | Correctness (money) | 12.1 (done), 12.2 (done), 12.3 (done), 12.4 (done), 12.5 (done) | `VAL-1.I1`, `VAL-2.I3` | 10 | `atdd/val_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 10/10 | Green — ATDD | PASS |
 | NFR-REP-2 | a profile read (aggregate plus the first page) takes p95 ≤ 300 ms | Performance | 13.2 (done), 13.3 (done), 13.5 (done) | `NFR-REP-2.nextRead`, `NFR-REP-2.aggregates`, `S-FR-REP-7.h` +1 | 15 | `atdd/rep_contracts.test.ts`, `atdd/rep_reads.test.ts`, `nfr/k6/reputation-profile.js`, `nfr/rep2_latency.test.ts` | `gate:atdd-red:impl1` › gate; `gate:nfr-red:impl1` › gate; `nfr:k6` › nfr-k6 | green 15/15 | Green — benchmark, Green — ATDD | PASS |
 | NFR-REP-3 | 0 hard deletes of Review or Listing rows | Integrity | 1.2 (done), 13.2 (done) | `REP-2.I1`, `SYS-R2.grants` | 2 | `atdd/rep_contracts.test.ts`, `fitness/sys_fitness.test.ts` | `gate:atdd-red:impl1` › gate; `test:fitness:solu2` › gate | green 2/2 | Green — gate, Green — ATDD | PASS |
 
@@ -400,7 +400,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | COL-2 | core | FR-COL-7 | AD-SYS-2, AD-9, AD-COL-2, AD-8 | 3 | green 3/3 |
 | COL-3 | core | FR-COL-2, FR-COL-1 | AD-SYS-1, AD-COL-1, AD-7 | 7 | green 7/7 |
 | VAL-1 | core | FR-VAL-1, FR-VAL-3, FR-VAL-5 | AD-VAL-1, AD-SYS-7 | 5 | green 5/5 |
-| VAL-2 | core | FR-VAL-2 | AD-VAL-2, AD-SYS-7 | 4 | green 4/4 |
+| VAL-2 | core | FR-VAL-2 | AD-VAL-2, AD-SYS-7 | 5 | green 5/5 |
 | VAL-3 | core | FR-VAL-4 | AD-VAL-2, AD-CAT-2 | 4 | green 4/4 |
 | REP-1 | core | FR-REP-1, FR-REP-2 | AD-REP-1, AD-2 | 11 | green 11/11 |
 | REP-2 | core | FR-REP-4 | AD-16, AD-12, AD-REP-2, AD-REP-3 | 7 | green 7/7 |

@@ -1131,15 +1131,15 @@ DSC and VAL own no tables. Their "R" coverage is a concurrency-safe, repeat-safe
 
 *VAL-2 · E · FR-VAL-2 · NFR-VAL-1 (zero baseline), NFR-VAL-3. `valuation.trend`.*
 
-`ValuationTrendDTO = { period; start: Instant; asOf: Instant; valueAtStartCop: Cop; valueNowCop: Cop; changeCop: SignedCop; changePercentHundredths: number | null; marketChangePercentHundredths: number | null; label: 'current-cards-were-worth'; decision: Decision }`.
+`ValuationTrendDTO = { period; start: Instant; asOf: Instant; valueAtStartCop: Cop; valueNowCop: Cop; changeCop: SignedCop; changePercentHundredths: number | null; marketChangePercentHundredths: number | null; pricedSinceStartEntries: number; label: 'current-cards-were-worth'; decision: Decision }`.
 
 - **Layer:** Inbound Port.
 - **Precondition (P):**
   - P1 Owned collection. Violation: `CollectionNotFound` (HTTP 404, collections).
   - P2 `period ∈ {7, 30, 90, 365}`. Violation: `InvalidValuationPeriod` (HTTP 400, collections), citing `{ period }`. Over HTTP the procedure's parser types `period` as that enum, so a request is refused there as `RequestValidationFailed` before P1 (§0.3); `InvalidValuationPeriod` answers an internal caller (decision log Impl-1 #37, R2).
 - **Postcondition (Q):**
-  - Q1 `start = now − period × 86,400 s`. `V(t)` values the **current** entries with `acquiredAt ≤ Bogotá date of t`, priced by `getReferencePricesAsOf(ids, t)`. Both `V(start)` and `V(now)` are read in one `REPEATABLE READ READ ONLY` transaction.
-  - Q2 `changeCop = V(now) − V(start)`. When `V(start) > 0`: `changePercentHundredths = roundHalfAwayFromZero((V(now) − V(start)) × 10000, V(start))` in BigInt (AD-VAL-2 rule 3). `marketChangePercentHundredths` is the same formula over the entries with `acquiredAt ≤ start` that had a price at `start`, like for like: a card first priced after `start` is not market movement (A-46; decision log Impl-1 #37, R1).
+  - Q1 `start = now − period × 86,400 s`. `V(t)` values the comparable entries, priced by `getReferencePricesAsOf(ids, t)`: the **current** entries (`acquiredAt ≤` today's Bogotá date) whose card had a price at `start`, whenever each was acquired. A card added during the period counts at its price at `start`, so it is not growth (QA 2026-12, BL-47). A card first priced after `start` is left out of both values and counted in `pricedSinceStartEntries`. When no current entry had a price at `start`, `V(start) = 0` and `V(now)` values every current entry, with `pricedSinceStartEntries = 0`. Both `V(start)` and `V(now)` are read in one `REPEATABLE READ READ ONLY` transaction.
+  - Q2 `changeCop = V(now) − V(start)`. When `V(start) > 0`: `changePercentHundredths = roundHalfAwayFromZero((V(now) − V(start)) × 10000, V(start))` in BigInt (AD-VAL-2 rule 3). `marketChangePercentHundredths` is the same formula over the comparable entries with `acquiredAt ≤ start`, the cards held through the whole period, like for like (A-46; decision log Impl-1 #37, R1).
   - Q3 Zero writes. No audit.
   - Q4 Explanation:
     - `V(start) = 0` → `changePercentHundredths = null` with `ValuationNoBaseline`, citing `{ rule: 'FR-VAL-2', inputs: { valueAtStartCop: 0, changeCop } }`; the UI shows `changeCop` and "Nuevo en este periodo";
@@ -1149,7 +1149,7 @@ DSC and VAL own no tables. Their "R" coverage is a concurrency-safe, repeat-safe
   - I1 There is no division by zero on any path, and never `NaN` or `Infinity`. Bound to: AD-VAL-2 rule 3, AD-SYS-7 rule 4.
   - I2 The result has symmetric rounding: `change(b, b + d) = −change(b, b − d)` whenever both are non-null. Bound to: AD-VAL-2 rule 3.
   - I3 0 floating-point operations on COP. Bound to: AD-SYS-7 rule 3 (NFR-VAL-3).
-- **Concurrency / idempotency:** a snapshot read, deterministic for equal `now`. **MEC:** the empty, the all-unpriced and the all-new collections each give `null`, never `NaN` (NFR-VAL-1).
+- **Concurrency / idempotency:** a snapshot read, deterministic for equal `now`. **MEC:** the empty collection and the one with no price at `start` each give `null`, never `NaN` (NFR-VAL-1). A collection of cards all added during the period, with prices at `start`, gives their price movement (BL-47).
 - **Time:** `Clock`, once. The baseline instant is inclusive: an observation with `observedAt ≤ start` counts.
 - **Latency budget (NFR):** part of NFR-VAL-2: current plus the 30-day trend over 500 entries, p95 ≤ 1,500 ms at N = 1.
 

@@ -17369,6 +17369,8 @@ components:
           anyOf:
             - type: "number"
             - type: "null"
+        pricedSinceStartEntries:
+          type: "number"
         label:
           type: "string"
           const: "current-cards-were-worth"
@@ -17383,6 +17385,7 @@ components:
         - "changeCop"
         - "changePercentHundredths"
         - "marketChangePercentHundredths"
+        - "pricedSinceStartEntries"
         - "label"
         - "decision"
     ValueCollectionResponse:

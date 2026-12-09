@@ -95,8 +95,8 @@ export class ValServiceV2 implements ValV2UseCases {
   }
 
   /**
-   * VAL-2 (AD-VAL-2 rules 1–4): P1, then P2; `V(start)` and `V(now)` in one snapshot over the current entries acquired by
-   * each instant's Bogotá date, and the percentages in BigInt, null on a zero baseline (never NaN or Infinity). Over HTTP the
+   * VAL-2 (AD-VAL-2 rules 1–4): P1, then P2; `V(start)` and `V(now)` in one snapshot over the same entries, the current ones
+   * that had a price at the start (BL-47), and the percentages in BigInt, null on a zero baseline (never NaN or Infinity). Over HTTP the
    * parser refuses a bad period first (§0.3); P2 answers an internal caller (decision log Impl-1 #37, R2).
    */
   async valuationTrend(input: ValuationTrendRequest): Promise<ValuationTrendResponse> {
@@ -110,16 +110,22 @@ export class ValServiceV2 implements ValV2UseCases {
       const entries = await this.deps.repo.readValuationEntries(tx, collectionId);
       const startDate = bogotaDate(new Date(start));
       const today = bogotaDate(now);
-      const atStart = entries.filter((e) => e.acquiredAt <= startDate);
-      const pricesNow = await this.pricesAsOf(entries, asOf);
-      const pricesAtStart = await this.pricesAsOf(atStart, start);
-      const valueAtStart = ValServiceV2.value(atStart, pricesAtStart);
-      const valueNow = ValServiceV2.value(entries.filter((e) => e.acquiredAt <= today), pricesNow);
+      const current = entries.filter((e) => e.acquiredAt <= today);
+      const pricesNow = await this.pricesAsOf(current, asOf);
+      const pricesAtStart = await this.pricesAsOf(current, start);
+      const pricedAt = (prices: ReadonlyMap<CuidId, ReferencePriceInput>) => (e: ValuationEntryRow) =>
+        e.cardKind === 'catalog' && e.catalogEntryId !== null && prices.has(e.catalogEntryId);
+      // QA 2026-12, BL-47: the current cards at their price then and now, so a card added during the period is not growth.
+      // A card first priced after the start has no "then": it is left out and counted, unless nothing had a price then.
+      const comparable = current.filter(pricedAt(pricesAtStart));
+      const pricedSinceStart = current.filter((e) => pricedAt(pricesNow)(e) && !pricedAt(pricesAtStart)(e)).length;
+      const valueAtStart = ValServiceV2.value(comparable, pricesAtStart);
+      const valueNow = ValServiceV2.value(comparable.length > 0 ? comparable : current, pricesNow);
       const change = valueNow - valueAtStart;
       const percent = changePercentHundredths(valueAtStart, valueNow);
-      // R1 (decision log Impl-1 #37): like for like, so a card first priced after the start is not market movement.
-      const pricedAtStart = atStart.filter((e) => e.catalogEntryId !== null && pricesAtStart.has(e.catalogEntryId));
-      const market = changePercentHundredths(valueAtStart, ValServiceV2.value(pricedAtStart, pricesNow));
+      // R1 (decision log Impl-1 #37): the market is the cards held since the start that had a price then, like for like.
+      const held = comparable.filter((e) => e.acquiredAt <= startDate);
+      const market = changePercentHundredths(ValServiceV2.value(held, pricesAtStart), ValServiceV2.value(held, pricesNow));
       const valueAtStartCop = assertSafeInteger(valueAtStart, 'valueAtStartCop');
       const valueNowCop = assertSafeInteger(valueNow, 'valueNowCop');
       const changeCop = assertSafeInteger(change, 'changeCop');
@@ -130,6 +136,7 @@ export class ValServiceV2 implements ValV2UseCases {
         period, start, asOf, valueAtStartCop, valueNowCop, changeCop,
         changePercentHundredths: percent === null ? null : assertSafeInteger(percent, 'changePercentHundredths'),
         marketChangePercentHundredths: market === null ? null : assertSafeInteger(market, 'marketChangePercentHundredths'),
+        pricedSinceStartEntries: comparable.length > 0 ? pricedSinceStart : 0,
         label: LABEL, decision,
       };
     });

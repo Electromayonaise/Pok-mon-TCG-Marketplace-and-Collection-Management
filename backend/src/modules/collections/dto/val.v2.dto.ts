@@ -28,6 +28,8 @@ export interface ValuationTrendResponse {
   changeCop: number;
   changePercentHundredths: number | null;
   marketChangePercentHundredths: number | null;
+  /** QA 2026-12, BL-47: current entries first priced after `start`, left out of both values; 0 on a zero baseline. */
+  pricedSinceStartEntries: number;
   label: 'current-cards-were-worth';
   decision: ExplanationDTO;
 }

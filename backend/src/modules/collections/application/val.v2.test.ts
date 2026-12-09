@@ -24,14 +24,14 @@ function val(prices: Record<string, { observedAt: string; cop: number }[]>) {
 }
 
 describe('valuationTrend (VAL-2 Q2, AD-VAL-2 rule 4)', () => {
-  it('leaves a card first priced after the start out of the market change, but not out of the change (R1)', async () => {
+  it('leaves a card first priced after the start out of both values and counts it, so its first price is not growth (R1, BL-47)', async () => {
     await user(db, { id: id('valentina') });
     await collection(db, { id: id('coll1'), ownerId: id('valentina') });
     await entry(db, { id: id('e1'), collectionId: id('coll1'), catalogEntryId: id('char'), acquiredAt: '2026-08-01' });
     await entry(db, { id: id('e2'), collectionId: id('coll1'), catalogEntryId: id('late'), acquiredAt: '2026-08-01', position: 1 });
     const result = await val({ [id('char')]: [{ observedAt: at(-40 * DAY), cop: 40_000 }, { observedAt: at(-DAY), cop: 44_000 }], [id('late')]: [{ observedAt: at(-DAY), cop: 40_000 }] })
       .valuationTrend({ collectionId: id('coll1'), period: 30, actorId: id('valentina') });
-    expect(result).toMatchObject({ valueAtStartCop: 40_000, valueNowCop: 84_000, changePercentHundredths: 11_000, marketChangePercentHundredths: 1_000 });
+    expect(result).toMatchObject({ valueAtStartCop: 40_000, valueNowCop: 44_000, changePercentHundredths: 1_000, marketChangePercentHundredths: 1_000, pricedSinceStartEntries: 1 });
   });
 
   it('refuses a percentage beyond 2^53 − 1 as Unexpected instead of losing precision', async () => {
