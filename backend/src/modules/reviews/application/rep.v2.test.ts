@@ -259,6 +259,23 @@ describe('the profile, the admin search and the review log (S-FR-REP-6, S-FR-REP
     expect(codeOf(await caught(() => svc.searchReviews({ adminId: id('julian'), query: 'Reseña', cursor: null })))).toBe('AdminOnly');
   });
 
+  it('a search row names the reviewer and the target; a log row keeps its note and names its admin, or null for an unknown account (QA 2026-12, BL-83)', async () => {
+    await julianReviewed();
+    await db.query(
+      `INSERT INTO "ReviewModerationLog" (id, "reviewId", action, "reasonCode", note, "adminId", "ratingSnapshot", "textSnapshot", "createdAt")
+       VALUES ($1, $2, 'hide', 'Other', 'Copia una reseña de otra tienda.', $3, 5, 'Reseña', $4), ($5, $2, 'unhide', 'Other', NULL, $6, 5, 'Reseña', $7)`,
+      [id('lg1'), id('r3'), id('admin'), at(-2 * HOUR), id('lg2'), id('gone'), at(-HOUR)],
+    );
+    const { rep: svc } = rep();
+    expect((await svc.searchReviews({ adminId: id('admin'), query: 'atencion rapida', cursor: null })).rows).toEqual([
+      expect.objectContaining({ reviewId: id('r3'), reviewerId: id('rv3'), reviewerName: id('rv3'), targetUserId: id('julian'), targetName: id('julian') }),
+    ]);
+    expect((await svc.listReviewModerationLog({ adminId: id('admin'), cursor: null })).rows).toMatchObject([
+      { logId: id('lg2'), note: null, adminId: id('gone'), adminName: null },
+      { logId: id('lg1'), note: 'Copia una reseña de otra tienda.', adminId: id('admin'), adminName: id('admin') },
+    ]);
+  });
+
   it('the search and the log page 50 at a time by cursor, newest first, and the log filters by reason', async () => {
     await user(db, { id: id('julian'), sellerTrack: 'individual' });
     await user(db, { id: id('admin'), isAdmin: true });

@@ -11747,6 +11747,113 @@ paths:
                     pattern: "^[a-z][0-9a-z]{23}$"
                 required:
                   - "cursor"
+  "/api/trpc/verification.decisions":
+    get:
+      operationId: "verification_decisions"
+      summary: "S-FR-VER-5.decisions listApplicationDecisions (contracts.md §2)"
+      tags:
+        - "verification"
+      x-procedure-builder: "admin"
+      x-actor-fields-from-session:
+        - "adminId"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Success: the tRPC result envelope."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "result"
+                properties:
+                  result:
+                    type: "object"
+                    required:
+                      - "data"
+                    properties:
+                      data:
+                        "$ref": "#/components/schemas/ListApplicationDecisionsResponse"
+        "400":
+          description: "Refusal: RequestValidationFailed."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "RequestValidationFailed"
+                          httpStatus:
+                            const: 400
+        "401":
+          description: "Refusal: NotAuthenticated."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "NotAuthenticated"
+                          httpStatus:
+                            const: 401
+        "403":
+          description: "Refusal: AdminOnly."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "AdminOnly"
+                          httpStatus:
+                            const: 403
+        "500":
+          "$ref": "#/components/responses/Unexpected"
+      parameters:
+        - name: "input"
+          in: "query"
+          required: true
+          description: "The procedure input, JSON-encoded (tRPC 11, non-batched)."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties:
+                  cursor:
+                    anyOf:
+                      - type: "string"
+                      - type: "null"
+                required:
+                  - "cursor"
   "/api/trpc/catalog.feed.runs":
     get:
       operationId: "catalog_feed_runs"
@@ -13722,6 +13829,93 @@ components:
             "$ref": "#/components/schemas/OrderViewDTO"
       required:
         - "orders"
+    ApplicationDecisionRowDTO:
+      type: "object"
+      additionalProperties: false
+      properties:
+        logId:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        applicationId:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        businessId:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        businessName:
+          type: "string"
+        decision:
+          type: "string"
+          enum:
+            - "Approved"
+            - "Rejected"
+        reasonCode:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        reasonText:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        note:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        adminId:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        adminName:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        at:
+          type: "string"
+          format: "date-time"
+      required:
+        - "logId"
+        - "applicationId"
+        - "businessId"
+        - "businessName"
+        - "decision"
+        - "reasonCode"
+        - "reasonText"
+        - "note"
+        - "adminId"
+        - "adminName"
+        - "at"
+    ApplicationReviewDecisionDTO:
+      type: "object"
+      additionalProperties: false
+      properties:
+        decidedAt:
+          type: "string"
+          format: "date-time"
+        decidedBy:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        decidedByName:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        reasonCode:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        reasonText:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        note:
+          anyOf:
+            - type: "string"
+            - type: "null"
+      required:
+        - "decidedAt"
+        - "decidedBy"
+        - "decidedByName"
+        - "reasonCode"
+        - "reasonText"
+        - "note"
     ApplicationStatus:
       type: "string"
       enum:
@@ -14856,6 +15050,10 @@ components:
             required:
               - "url"
               - "expiresAt"
+        decision:
+          anyOf:
+            - "$ref": "#/components/schemas/ApplicationReviewDecisionDTO"
+            - type: "null"
       required:
         - "applicationId"
         - "businessId"
@@ -14866,6 +15064,7 @@ components:
         - "status"
         - "legalIdentity"
         - "documents"
+        - "decision"
     GetBinderResponse:
       type: "object"
       additionalProperties: false
@@ -15124,12 +15323,17 @@ components:
           type: "boolean"
         decision:
           "$ref": "#/components/schemas/ExplanationDTO"
+        previous:
+          anyOf:
+            - "$ref": "#/components/schemas/PreviousApplicationDTO"
+            - type: "null"
       required:
         - "status"
         - "applicationId"
         - "reapplyNotBefore"
         - "barred"
         - "decision"
+        - "previous"
     GetMyCommissionAccountResponse:
       type: "object"
       additionalProperties: false
@@ -15446,9 +15650,15 @@ components:
             - type: "string"
               pattern: "^[a-z][0-9a-z]{23}$"
             - type: "null"
+        actorName:
+          anyOf:
+            - type: "string"
+            - type: "null"
         applicationId:
           type: "string"
           pattern: "^[a-z][0-9a-z]{23}$"
+        businessName:
+          type: "string"
         fieldsRead:
           type: "array"
           items:
@@ -15466,11 +15676,28 @@ components:
       required:
         - "logId"
         - "actorId"
+        - "actorName"
         - "applicationId"
+        - "businessName"
         - "fieldsRead"
         - "outcome"
         - "procedure"
         - "at"
+    ListApplicationDecisionsResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        rows:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/ApplicationDecisionRowDTO"
+        nextCursor:
+          anyOf:
+            - type: "string"
+            - type: "null"
+      required:
+        - "rows"
+        - "nextCursor"
     ListCollectionsResponse:
       type: "object"
       additionalProperties: false
@@ -15791,9 +16018,17 @@ components:
             - "unhide"
         reasonCode:
           "$ref": "#/components/schemas/ListingHideReason"
+        note:
+          anyOf:
+            - type: "string"
+            - type: "null"
         adminId:
           type: "string"
           pattern: "^[a-z][0-9a-z]{23}$"
+        adminName:
+          anyOf:
+            - type: "string"
+            - type: "null"
         titleSnapshot:
           type: "string"
         at:
@@ -15804,7 +16039,9 @@ components:
         - "listingId"
         - "action"
         - "reasonCode"
+        - "note"
         - "adminId"
+        - "adminName"
         - "titleSnapshot"
         - "at"
     ListingState:
@@ -16367,6 +16604,20 @@ components:
         - "accountNumber"
         - "holderName"
         - "qrUploadKey"
+    PreviousApplicationDTO:
+      type: "object"
+      additionalProperties: false
+      properties:
+        businessName:
+          type: "string"
+        externalPresenceUrl:
+          type: "string"
+        city:
+          type: "string"
+      required:
+        - "businessName"
+        - "externalPresenceUrl"
+        - "city"
     PriceProvenanceDTO:
       type: "object"
       additionalProperties: false
@@ -16697,9 +16948,20 @@ components:
         reviewId:
           type: "string"
           pattern: "^[a-z][0-9a-z]{23}$"
+        reviewerId:
+          type: "string"
+          pattern: "^[a-z][0-9a-z]{23}$"
+        reviewerName:
+          anyOf:
+            - type: "string"
+            - type: "null"
         targetUserId:
           type: "string"
           pattern: "^[a-z][0-9a-z]{23}$"
+        targetName:
+          anyOf:
+            - type: "string"
+            - type: "null"
         rating:
           type: "number"
         text:
@@ -16711,7 +16973,10 @@ components:
           format: "date-time"
       required:
         - "reviewId"
+        - "reviewerId"
+        - "reviewerName"
         - "targetUserId"
+        - "targetName"
         - "rating"
         - "text"
         - "hidden"
@@ -16741,9 +17006,17 @@ components:
             - "unhide"
         reasonCode:
           "$ref": "#/components/schemas/ReviewHideReason"
+        note:
+          anyOf:
+            - type: "string"
+            - type: "null"
         adminId:
           type: "string"
           pattern: "^[a-z][0-9a-z]{23}$"
+        adminName:
+          anyOf:
+            - type: "string"
+            - type: "null"
         ratingSnapshot:
           type: "number"
         textSnapshot:
@@ -16756,7 +17029,9 @@ components:
         - "reviewId"
         - "action"
         - "reasonCode"
+        - "note"
         - "adminId"
+        - "adminName"
         - "ratingSnapshot"
         - "textSnapshot"
         - "at"

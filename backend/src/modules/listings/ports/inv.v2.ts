@@ -230,5 +230,5 @@ export interface InvTablesRepository {
   /** S-FR-REP-5 Q: one append-only log row with the title snapshot. */
   insertListingModerationLog(tx: Tx, row: NewListingModerationLog): Promise<void>;
   /** S-FR-REP-6.listing: the log newest first by `("createdAt", id)`, after the keyset when given, optionally of one reason. */
-  listListingModerationLog(tx: Tx, page: { after: { createdAt: IsoInstant; id: CuidId } | null; reasonCode: ListingHideReason | null; limit: number }): Promise<ListingModerationLogRow[]>;
+  listListingModerationLog(tx: Tx, page: { after: { createdAt: IsoInstant; id: CuidId } | null; reasonCode: ListingHideReason | null; limit: number }): Promise<Omit<ListingModerationLogRow, 'adminName'>[]>;
 }

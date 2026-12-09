@@ -209,7 +209,11 @@ export interface ListingModerationLogRow {
   listingId: CuidId;
   action: 'hide' | 'unhide';
   reasonCode: ListingHideReason;
+  /** The note written with the reason, if any (QA 2026-12, BL-83). */
+  note: string | null;
   adminId: CuidId;
+  /** From P-IDN.names; null for an account it does not know (QA 2026-12, BL-83). */
+  adminName: string | null;
   titleSnapshot: string;
   at: IsoInstant;
 }

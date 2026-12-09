@@ -280,7 +280,7 @@ DSC and VAL own no tables. Their "R" coverage is a concurrency-safe, repeat-safe
 
 *VER-3 · E (audited) · FR-VER-5, FR-VER-2 · NFR-VER-2, NFR-VER-3. `verification.getApplicationForReview`, built from `authedProcedure` plus an in-body admin check, so that a non-admin denial is audited.*
 
-`ApplicationReviewDTO = { applicationId; businessId; businessName; city; externalPresenceUrl; submittedAt; status; legalIdentity: { type: 'NIT' | 'CC'; number: string }; documents: { url: string; expiresAt: Instant }[] }`. `legalIdentity` and `documents` are regulated, and this DTO is their only carrier.
+`ApplicationReviewDTO = { applicationId; businessId; businessName; city; externalPresenceUrl; submittedAt; status; legalIdentity: { type: 'NIT' | 'CC'; number: string }; documents: { url: string; expiresAt: Instant }[]; decision: { decidedAt; decidedBy; decidedByName: string | null; reasonCode: string | null; reasonText: string | null; note: string | null } | null }`. `legalIdentity` and `documents` are regulated, and this DTO is their only carrier.
 
 - **Layer:** Inbound Port.
 - **Precondition (P):**
@@ -291,6 +291,10 @@ DSC and VAL own no tables. Their "R" coverage is a concurrency-safe, repeat-safe
   - Q2 In one transaction: the row is read through `legalIdentityRepository`, and one `"LegalIdentityAccessLog" { outcome: 'granted', fieldsRead: ['type', 'number', 'documentKeys'] }` row is inserted.
   - Q3 Audit: `audit('verification.legalIdentity.read', BusinessApplication:applicationId)`. The audit `data` holds `fieldsRead` names only, never values.
   - Q4 Each log row is the explanation of the access. A denial's decision cites `{ rule: 'FR-VER-5', inputs: { applicationId, outcome: 'denied' } }`.
+  - Q5 (QA 2026-12, BL-80) `decision` is null while the application is `Pending`. Once it is decided, `decision` carries:
+    - `decidedAt` and the deciding admin's id and display name (null for an account that no longer exists), read in the same transaction;
+    - for a rejection, the reason's code, the reason's current text and the note as written; all three are null for an approval.
+    None of these is regulated, so `fieldsRead` does not change.
   - Q-fail On P2, zero writes. No regulated value appears in an error, a log line or an audit row (AD-SYS-8 rule 4).
 - **Invariant (I):**
   - I1 The count of `"LegalIdentityAccessLog"` rows equals the count of instrumented repository reads plus denials. Bound to: AD-VER-2 rule 5 (NFR-VER-2).
@@ -1593,6 +1597,7 @@ The core operations bind 58 FRs. The 38 below get a compact contract each (decis
 - **S-FR-VER-7 — `verification.myStatus`.** Inbound Port.
   - *P:* a session.
   - *Q:* the latest application's `status`, the ADD-§1.3 copy key, and `reapplyNotBefore` / `barred` from the snapshot; `status: 'none'` with no application. Zero writes.
+  - *Q (prefill, QA 2026-12, BL-76):* `previous` carries the latest application's `businessName`, `externalPresenceUrl` and `city`, so a new application starts from them; it is `null` with no application. The legal identity and the documents are never echoed (AD-VER-2).
   - *Errors:* `NotAuthenticated` (HTTP 401, identity).
   - *I:* AD-VER-3 (snapshot, not current policy).
   - *Tests:* `[S-FR-VER-7.h]` a rejected applicant sees `reapplyNotBefore`; `[S-FR-VER-7.f]` editing the reason's cooldown afterwards does not change the shown date.
@@ -1844,6 +1849,7 @@ The core operations bind 58 FRs. The 38 below get a compact contract each (decis
 - **S-FR-REP-6 — `reputation.admin.search` / `log` and `listings.listingModerationLog`, merged in the 11.4 RSC.** Inbound Port.
   - *P:* admin.
   - *Q:* the two queries are merged by `(at desc, id)`, 50 per page. Search uses `tezg_unaccent_lower(text) LIKE … ESCAPE '\'` with `\`, `%` and `_` escaped. Zero writes.
+  - *Q (names, QA 2026-12, BL-83):* a search row also carries `reviewerId` and the reviewer's and the target's display names. Each row of either log carries its `note` and the admin's display name. The names come through P-IDN.names after the read, and an account that P-IDN.names does not know reads `null`.
   - *Errors:* `AdminOnly` (HTTP 403, identity).
   - *I:* AD-REP-3 rules 4–5.
   - *Tests:* `[S-FR-REP-6.h]` the merged order interleaves both logs by time; `[S-FR-REP-6.f]` the query `100%` matches only the literal text.
@@ -1887,7 +1893,8 @@ The core operations bind 58 FRs. The 38 below get a compact contract each (decis
 | Id | Procedure | P | Q | I (AD) | Test |
 |---|---|---|---|---|---|
 | S-FR-VER-8.list | `verification.reasons.list` (5.5, 5.3) | admin | every reason, active and inactive, ordered by `code` | AD-VER-1 rule 5 | `[S-FR-VER-8.list.h]` |
-| S-FR-VER-5.audit | `verification.legalIdentityAudit` (5.4) | admin | `LegalIdentityAccessLog` rows newest first, 50 per page; `fieldsRead` names only, never values | AD-VER-2 rule 5, AD-13 | `[S-FR-VER-5.audit.h]` a denial row appears with `fieldsRead = []` |
+| S-FR-VER-5.audit | `verification.legalIdentityAudit` (5.4) | admin | `LegalIdentityAccessLog` rows newest first, 50 per page; `fieldsRead` names only, never values; each row also carries the actor's display name (null with no actor or a removed account) and the application's business name (QA 2026-12, BL-83) | AD-VER-2 rule 5, AD-13 | `[S-FR-VER-5.audit.h]` a denial row appears with `fieldsRead = []` |
+| S-FR-VER-5.decisions | `verification.decisions` (5.4, QA 2026-12, BL-80) | admin | `ApplicationDecisionLog` rows newest first, 50 per page. Each row carries the business id and name, the decision, the reason's code and current text, the note, and the deciding admin's id and display name (null for an account that no longer exists). A cursor from another list is `RequestValidationFailed` | AD-VER-1 | `[S-FR-VER-5.decisions.h]` a rejection lists its admin's name, its reason's text and its note, before an older approval |
 | CAT-1.runs | `catalog.feed.runs` (2.3) | admin | runs newest first, with their counters | AD-CAT-1 | `[CAT-1.runs.h]` |
 | CAT-2.quarantine | `catalog.feed.quarantine` (2.3) | admin; `runId` exists | the run's quarantined rows by `rowNumber`, optionally by reason; never `rawRow` | AD-CAT-1 rule 3 | `[CAT-2.quarantine.h]` a `KindChanged` row is listed |
 | S-FR-ORD-2.url | `orders.comprobanteUrl` (6.2, 6.3) | visible to the actor, else `OrderNotVisibleToCaller` (HTTP 403, orders) | a signed URL for the sanitized rendition (600 s), or `url: null` before any upload | AD-14, AD-17, AD-SYS-8 rule 11 | `[S-FR-ORD-2.url.h]` the URL expires at `now + 600 s` |

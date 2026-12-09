@@ -164,6 +164,7 @@
 
     { "id": "S-FR-VER-8.list", "module": "VER", "method": "listRejectionReasons", "request": "ListRejectionReasonsRequest", "response": "ListRejectionReasonsResponse", "layer": "Inbound Port", "consumers": [] },
     { "id": "S-FR-VER-5.audit", "module": "VER", "method": "listLegalIdentityAccess", "request": "ListLegalIdentityAccessRequest", "response": "ListLegalIdentityAccessResponse", "layer": "Inbound Port", "consumers": [] },
+    { "id": "S-FR-VER-5.decisions", "module": "VER", "method": "listApplicationDecisions", "request": "ListApplicationDecisionsRequest", "response": "ListApplicationDecisionsResponse", "layer": "Inbound Port", "consumers": [] },
     { "id": "CAT-1.runs", "module": "CAT", "method": "listFeedRuns", "request": "ListFeedRunsRequest", "response": "ListFeedRunsResponse", "layer": "Inbound Port", "consumers": [] },
     { "id": "CAT-1.refresh", "module": "CAT", "method": "refreshCatalog", "request": "RefreshCatalogRequest", "response": "RefreshCatalogResponse", "layer": "Inbound Port", "consumers": [] },
     { "id": "CAT-3.history", "module": "CAT", "method": "getCardPriceHistory", "request": "GetCardPriceHistoryRequest", "response": "GetCardPriceHistoryResponse", "layer": "Inbound Port", "consumers": [] },
@@ -289,6 +290,7 @@
     { "procedure": "admin.events.deliveryHealth", "kind": "query", "builder": "admin", "op": "S-SYS.health", "input": "GetDeliveryHealthRequest", "omit": ["adminId"], "errors": [] },
     { "procedure": "verification.reasons.list", "kind": "query", "builder": "admin", "op": "S-FR-VER-8.list", "input": "ListRejectionReasonsRequest", "omit": ["adminId"], "errors": [] },
     { "procedure": "verification.legalIdentityAudit", "kind": "query", "builder": "admin", "op": "S-FR-VER-5.audit", "input": "ListLegalIdentityAccessRequest", "omit": ["adminId"], "errors": [] },
+    { "procedure": "verification.decisions", "kind": "query", "builder": "admin", "op": "S-FR-VER-5.decisions", "input": "ListApplicationDecisionsRequest", "omit": ["adminId"], "errors": [] },
     { "procedure": "catalog.feed.runs", "kind": "query", "builder": "admin", "op": "CAT-1.runs", "input": "ListFeedRunsRequest", "omit": ["actorId"], "errors": [] },
     { "procedure": "catalog.feed.quarantine", "kind": "query", "builder": "admin", "op": "CAT-2.quarantine", "input": "ListQuarantinedRowsRequest", "omit": ["actorId"], "errors": [] },
     { "procedure": "orders.comprobanteUrl", "kind": "query", "builder": "authed", "op": "S-FR-ORD-2.url", "input": "GetComprobanteUrlRequest", "omit": ["actorId"], "errors": ["OrderNotVisibleToCaller"] },

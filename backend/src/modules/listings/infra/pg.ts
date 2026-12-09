@@ -314,13 +314,13 @@ export class PgInvRepository implements InvTablesRepository {
     );
   }
 
-  async listListingModerationLog(tx: Tx, p: { after: { createdAt: IsoInstant; id: CuidId } | null; reasonCode: ListingHideReason | null; limit: number }): Promise<ListingModerationLogRow[]> {
+  async listListingModerationLog(tx: Tx, p: { after: { createdAt: IsoInstant; id: CuidId } | null; reasonCode: ListingHideReason | null; limit: number }): Promise<Omit<ListingModerationLogRow, 'adminName'>[]> {
     const params: unknown[] = [p.limit];
     const where: string[] = [];
     if (p.reasonCode !== null) where.push(`"reasonCode" = $${params.push(p.reasonCode)}`);
     if (p.after !== null) where.push(`("createdAt", id) < ($${params.push(p.after.createdAt)}::timestamptz, $${params.push(p.after.id)})`);
-    const { rows } = await tx.query<Omit<ListingModerationLogRow, 'at'> & { at: Date }>(
-      `SELECT id AS "logId", "listingId", action, "reasonCode", "adminId", "titleSnapshot", "createdAt" AS at
+    const { rows } = await tx.query<Omit<ListingModerationLogRow, 'at' | 'adminName'> & { at: Date }>(
+      `SELECT id AS "logId", "listingId", action, "reasonCode", note, "adminId", "titleSnapshot", "createdAt" AS at
          FROM "ListingModerationLog" ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY "createdAt" DESC, id DESC LIMIT $1`,
       params,
     );

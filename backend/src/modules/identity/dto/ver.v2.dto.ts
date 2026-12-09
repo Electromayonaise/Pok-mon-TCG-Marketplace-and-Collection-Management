@@ -72,6 +72,20 @@ export interface GetApplicationForReviewResponse {
   legalIdentity: { type: 'NIT' | 'CC'; number: string };
   /** Signed for 600 s (AD-14). */
   documents: { url: string; expiresAt: IsoInstant }[];
+  /** Who decided, when and why; null while Pending (QA 2026-12, BL-80). */
+  decision: ApplicationReviewDecisionDTO | null;
+}
+/**
+ * A decided application's record (QA 2026-12, BL-80): the admin's display name (null for an account that no longer
+ * exists), the reason's code and current text, and the note as written; the three are null for an approval.
+ */
+export interface ApplicationReviewDecisionDTO {
+  decidedAt: IsoInstant;
+  decidedBy: CuidId;
+  decidedByName: string | null;
+  reasonCode: string | null;
+  reasonText: string | null;
+  note: string | null;
 }
 
 // S-FR-VER-2 queue
@@ -89,7 +103,13 @@ export interface GetMyApplicationStatusResponse {
   reapplyNotBefore: IsoInstant | null;
   barred: boolean;
   decision: ExplanationDTO;
+  /**
+   * The latest application's public fields, so a new application starts from them (QA 2026-12, BL-76); null with no
+   * application. The legal identity and the documents are never echoed (AD-VER-2).
+   */
+  previous: PreviousApplicationDTO | null;
 }
+export interface PreviousApplicationDTO { businessName: string; externalPresenceUrl: string; city: string }
 
 // S-FR-VER-8 rejection reasons
 export interface UpsertRejectionReasonRequest {
@@ -145,10 +165,31 @@ export interface ListLegalIdentityAccessRequest { adminId: CuidId; cursor: strin
 export interface LegalIdentityAccessRowDTO {
   logId: CuidId;
   actorId: CuidId | null;
+  /** The actor's display name; null when there is no actor or the account no longer exists (QA 2026-12, BL-83). */
+  actorName: string | null;
   applicationId: CuidId;
+  /** The application's business name (QA 2026-12, BL-83). */
+  businessName: string;
   fieldsRead: string[];
   outcome: 'granted' | 'denied';
   procedure: string;
   at: IsoInstant;
 }
 export interface ListLegalIdentityAccessResponse { rows: LegalIdentityAccessRowDTO[]; nextCursor: string | null }
+// S-FR-VER-5.decisions (QA 2026-12, BL-80): every decided application, newest first.
+export interface ListApplicationDecisionsRequest { adminId: CuidId; cursor: string | null }
+export interface ApplicationDecisionRowDTO {
+  logId: CuidId;
+  applicationId: CuidId;
+  businessId: CuidId;
+  businessName: string;
+  decision: 'Approved' | 'Rejected';
+  reasonCode: string | null;
+  reasonText: string | null;
+  note: string | null;
+  adminId: CuidId;
+  /** Null for an account that no longer exists. */
+  adminName: string | null;
+  at: IsoInstant;
+}
+export interface ListApplicationDecisionsResponse { rows: ApplicationDecisionRowDTO[]; nextCursor: string | null }

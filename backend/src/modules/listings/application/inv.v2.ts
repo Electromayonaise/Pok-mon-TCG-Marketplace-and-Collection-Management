@@ -751,13 +751,18 @@ export class InvServiceV2 implements InvV2UseCases {
   async listListingModerationLog(input: ListListingModerationLogRequest): Promise<ListListingModerationLogResponse> {
     const after = input.cursor === null ? null : decodeListingCursor('log', input.cursor);
     if (input.cursor !== null && after === null) rejectRequest([{ field: 'cursor', issue: 'no es un cursor de esta lista' }]);
-    return this.deps.transactions.run(async (tx) => {
+    const { page, nextCursor } = await this.deps.transactions.run(async (tx) => {
       await requireAdmin(this.deps.repo, tx, input.adminId);
       const rows = await this.deps.repo.listListingModerationLog(tx, { after, reasonCode: input.reasonCode ?? null, limit: MODERATION_PAGE + 1 });
-      const page = rows.slice(0, MODERATION_PAGE);
-      const last = page.at(-1);
-      return { rows: page, nextCursor: rows.length > MODERATION_PAGE && last ? encodeListingCursor('log', last.at, last.logId) : null };
+      const kept = rows.slice(0, MODERATION_PAGE);
+      const last = kept.at(-1);
+      return { page: kept, nextCursor: rows.length > MODERATION_PAGE && last ? encodeListingCursor('log', last.at, last.logId) : null };
     }, { readOnly: true });
+    // QA 2026-12, BL-83: the admin's name through P-IDN.names; an account it does not know reads null.
+    const adminIds = [...new Set(page.map((r) => r.adminId))];
+    const { names } = adminIds.length === 0 ? { names: [] } : await this.deps.identity.getDisplayNames({ userIds: adminIds });
+    const byId = new Map(names.map((n) => [n.userId, n.displayName]));
+    return { rows: page.map((r) => ({ ...r, adminName: byId.get(r.adminId) ?? null })), nextCursor };
   }
 
 }

@@ -88,6 +88,26 @@ describe('Supporting VER contracts (contracts.md §15)', () => {
     expect(result.rows).toMatchObject([{ outcome: 'denied', fieldsRead: [], applicationId }]);
   });
 
+  it('[S-FR-VER-5.decisions.h] the decision list names the admin, the reason and the note, newest first (QA 2026-12, BL-80)', async () => {
+    await admin(db);
+    const approved = await business(db, id('andres'), 'Approved');
+    const rejected = await business(db, id('beatriz'), 'Rejected');
+    await db.query(`UPDATE "BusinessApplication" SET "rejectionNote" = 'El RUT no coincide con el nombre.' WHERE id = $1`, [rejected]);
+    await ins(db, 'ApplicationDecisionLog', { id: id('dec1'), applicationId: approved, adminId: id('admin'), decision: 'Approved', reasonCode: null, createdAt: at(-2 * DAY) }, 'none');
+    await ins(db, 'ApplicationDecisionLog', { id: id('dec2'), applicationId: rejected, adminId: id('admin'), decision: 'Rejected', reasonCode: 'DataMismatch', createdAt: at(-DAY) }, 'none');
+    const result = await setup().ver.listApplicationDecisions({ adminId: id('admin'), cursor: null });
+    expect(result).toEqual({
+      nextCursor: null,
+      rows: [
+        {
+          logId: id('dec2'), applicationId: rejected, businessId: id('beatriz'), businessName: `Tienda ${id('beatriz').slice(0, 6)}`, decision: 'Rejected',
+          reasonCode: 'DataMismatch', reasonText: 'Motivo de rechazo DataMismatch.', note: 'El RUT no coincide con el nombre.', adminId: id('admin'), adminName: id('admin'), at: at(-DAY),
+        },
+        expect.objectContaining({ logId: id('dec1'), applicationId: approved, decision: 'Approved', reasonCode: null, reasonText: null, note: null, adminName: id('admin') }),
+      ],
+    });
+  });
+
   it('[P-VER.name.h] the offered business name is the latest application name', async () => {
     await business(db, id('andres'), 'Approved');
     expect(await setup().ver.getBusinessName({ businessId: id('andres') })).toEqual({ businessName: `Tienda ${id('andres').slice(0, 6)}` });

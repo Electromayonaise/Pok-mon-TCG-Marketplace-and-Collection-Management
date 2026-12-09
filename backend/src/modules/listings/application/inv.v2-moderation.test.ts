@@ -81,6 +81,15 @@ describe('listing moderation (S-FR-REP-5, S-FR-REP-6.listing; Story 13.5, decisi
     expect(codeOf(await caught(() => inv.listListingModerationLog({ adminId: id('andres'), cursor: null })))).toBe('AdminOnly');
   });
 
+  it('a log row keeps its note and names its admin through P-IDN.names (QA 2026-12, BL-83)', async () => {
+    await user(db, { id: id('admin'), isAdmin: true });
+    await andres(1);
+    await moderationLog(1);
+    await db.query(`UPDATE "ListingModerationLog" SET note = 'Fotos copiadas de otra tienda.'`);
+    const { rows: page } = await inventory().listListingModerationLog({ adminId: id('admin'), cursor: null });
+    expect(page).toMatchObject([{ note: 'Fotos copiadas de otra tienda.', adminId: id('admin'), adminName: id('admin') }]);
+  });
+
   it('the log refuses a cursor the owner list issued (decision log Impl-2 #25)', async () => {
     await user(db, { id: id('admin'), isAdmin: true });
     await andres(1);

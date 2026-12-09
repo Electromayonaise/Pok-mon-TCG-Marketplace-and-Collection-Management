@@ -6,8 +6,8 @@ import type { Sql, Tx } from '../../../shared-kernel/ports.js';
 import type { CuidId, IsoInstant } from '../../../shared-kernel/types.js';
 import type { IReviewRepository } from '../ports/rep.js';
 import type { ReviewHideReason } from '../domain/rep.js';
-import type { ProfileReviewDTO, ReviewAdminRowDTO, ReviewModerationLogRow } from '../dto/rep.v2.dto.js';
-import type { KeysetPage, NewReview, NewReviewModerationLog, PairReview, RepTablesRepository, ReviewSnapshot } from '../ports/rep.v2.js';
+import type { ProfileReviewDTO } from '../dto/rep.v2.dto.js';
+import type { KeysetPage, NewReview, NewReviewModerationLog, PairReview, RepTablesRepository, ReviewAdminRow, ReviewModerationLogEntry, ReviewSnapshot } from '../ports/rep.v2.js';
 
 export class PgReviewRepository implements IReviewRepository {
   constructor(protected readonly sql: Sql) {}
@@ -119,10 +119,10 @@ export class PgRepRepository implements RepTablesRepository {
     return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString(), editedAt: r.editedAt?.toISOString() ?? null }));
   }
 
-  async searchReviews(tx: Tx, pattern: string, page: KeysetPage): Promise<ReviewAdminRowDTO[]> {
+  async searchReviews(tx: Tx, pattern: string, page: KeysetPage): Promise<ReviewAdminRow[]> {
     const params: unknown[] = [pattern, page.limit];
-    const { rows } = await tx.query<Omit<ReviewAdminRowDTO, 'createdAt'> & { createdAt: Date }>(
-      `SELECT id AS "reviewId", "targetUserId", rating, text, "hiddenAt" IS NOT NULL AS hidden, "createdAt" FROM "Review"
+    const { rows } = await tx.query<Omit<ReviewAdminRow, 'createdAt'> & { createdAt: Date }>(
+      `SELECT id AS "reviewId", "reviewerId", "targetUserId", rating, text, "hiddenAt" IS NOT NULL AS hidden, "createdAt" FROM "Review"
         WHERE tezg_unaccent_lower(text) LIKE '%' || tezg_unaccent_lower($1) || '%' ESCAPE '\\'${after(page, params)}
         ORDER BY "createdAt" DESC, id DESC LIMIT $2`,
       params,
@@ -130,11 +130,11 @@ export class PgRepRepository implements RepTablesRepository {
     return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
   }
 
-  async listReviewModerationLog(tx: Tx, reasonCode: ReviewHideReason | null, page: KeysetPage): Promise<ReviewModerationLogRow[]> {
+  async listReviewModerationLog(tx: Tx, reasonCode: ReviewHideReason | null, page: KeysetPage): Promise<ReviewModerationLogEntry[]> {
     const params: unknown[] = [page.limit];
     const reason = reasonCode === null ? '' : ` AND "reasonCode" = $${params.push(reasonCode)}`;
-    const { rows } = await tx.query<Omit<ReviewModerationLogRow, 'at'> & { at: Date }>(
-      `SELECT id AS "logId", "reviewId", action, "reasonCode", "adminId", "ratingSnapshot", "textSnapshot", "createdAt" AS at
+    const { rows } = await tx.query<Omit<ReviewModerationLogEntry, 'at'> & { at: Date }>(
+      `SELECT id AS "logId", "reviewId", action, "reasonCode", note, "adminId", "ratingSnapshot", "textSnapshot", "createdAt" AS at
          FROM "ReviewModerationLog" WHERE TRUE${reason}${after(page, params)} ORDER BY "createdAt" DESC, id DESC LIMIT $1`,
       params,
     );

@@ -36,7 +36,18 @@ export interface GetAggregatesResponse { aggregates: SellerAggregateDTO[] }
 
 // S-FR-REP-6 admin search and log
 export interface SearchReviewsRequest { adminId: CuidId; query: string; cursor: string | null }
-export interface ReviewAdminRowDTO { reviewId: CuidId; targetUserId: CuidId; rating: number; text: string; hidden: boolean; createdAt: IsoInstant }
+/** The names come from P-IDN.names; an account it does not know reads null (QA 2026-12, BL-83). */
+export interface ReviewAdminRowDTO {
+  reviewId: CuidId;
+  reviewerId: CuidId;
+  reviewerName: string | null;
+  targetUserId: CuidId;
+  targetName: string | null;
+  rating: number;
+  text: string;
+  hidden: boolean;
+  createdAt: IsoInstant;
+}
 export interface SearchReviewsResponse { rows: ReviewAdminRowDTO[]; nextCursor: string | null }
 export interface ListReviewModerationLogRequest { adminId: CuidId; cursor: string | null; reasonCode?: ReviewHideReason }
 export interface ReviewModerationLogRow {
@@ -44,7 +55,11 @@ export interface ReviewModerationLogRow {
   reviewId: CuidId;
   action: 'hide' | 'unhide';
   reasonCode: ReviewHideReason;
+  /** The note written with the reason, if any (QA 2026-12, BL-83). */
+  note: string | null;
   adminId: CuidId;
+  /** From P-IDN.names; null for an account it does not know (QA 2026-12, BL-83). */
+  adminName: string | null;
   ratingSnapshot: number;
   textSnapshot: string;
   at: IsoInstant;

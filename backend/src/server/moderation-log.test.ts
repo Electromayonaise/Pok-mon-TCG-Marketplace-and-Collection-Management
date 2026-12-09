@@ -6,9 +6,9 @@ import { mergeModerationLogs } from './moderation-log.js';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 9, 1, 15, minute)).toISOString();
 const reviewRow = (logId: string, minute: number): ReviewModerationLogRow =>
-  ({ logId, reviewId: 'r', action: 'hide', reasonCode: 'Spam', adminId: 'a', ratingSnapshot: 1, textSnapshot: 't', at: at(minute) });
+  ({ logId, reviewId: 'r', action: 'hide', reasonCode: 'Spam', note: null, adminId: 'a', adminName: null, ratingSnapshot: 1, textSnapshot: 't', at: at(minute) });
 const listingRow = (logId: string, minute: number): ListingModerationLogRow =>
-  ({ logId, listingId: 'l', action: 'hide', reasonCode: 'Counterfeit', adminId: 'a', titleSnapshot: 'Charizard ex', at: at(minute) });
+  ({ logId, listingId: 'l', action: 'hide', reasonCode: 'Counterfeit', note: null, adminId: 'a', adminName: null, titleSnapshot: 'Charizard ex', at: at(minute) });
 
 describe('mergeModerationLogs (AD-REP-3 rule 5)', () => {
   it('interleaves both logs by time, newest first, with the id breaking a tie at one instant', () => {

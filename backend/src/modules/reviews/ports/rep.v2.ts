@@ -102,7 +102,11 @@ export interface RepTablesRepository {
   /** S-FR-REP-7 (AD-REP-2 rule 2): a page of the target's visible reviews, newest first by `("createdAt", id)`. */
   visibleReviewPage(tx: Tx, targetUserId: CuidId, page: { offset: number; limit: number }): Promise<ProfileReviewDTO[]>;
   /** S-FR-REP-6.search (AD-REP-3 rule 4): reviews, hidden ones included, whose text contains `pattern` (already LIKE-escaped). */
-  searchReviews(tx: Tx, pattern: string, page: KeysetPage): Promise<ReviewAdminRowDTO[]>;
+  searchReviews(tx: Tx, pattern: string, page: KeysetPage): Promise<ReviewAdminRow[]>;
   /** S-FR-REP-6.log (AD-REP-3 rule 5): the moderation log, optionally of one reason. */
-  listReviewModerationLog(tx: Tx, reasonCode: ReviewHideReason | null, page: KeysetPage): Promise<ReviewModerationLogRow[]>;
+  listReviewModerationLog(tx: Tx, reasonCode: ReviewHideReason | null, page: KeysetPage): Promise<ReviewModerationLogEntry[]>;
 }
+
+/** S-FR-REP-6: a search row and a log row as the repository reads them; the service adds the names (QA 2026-12, BL-83). */
+export type ReviewAdminRow = Omit<ReviewAdminRowDTO, 'reviewerName' | 'targetName'>;
+export type ReviewModerationLogEntry = Omit<ReviewModerationLogRow, 'adminName'>;

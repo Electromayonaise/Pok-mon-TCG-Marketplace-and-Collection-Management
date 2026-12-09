@@ -10,7 +10,7 @@ import { singleConnectionPool } from '../../../../test-support/single-connection
 import { codeOf } from '../../../../test-support/concurrency.js';
 import { caught, citedInputs } from '../../../../test-support/errors.js';
 import { admin, at, business, DAY, explainAssert, id, ins, rejectionReason, rows, user, wiring } from '../../../../test-support/solu2/fixtures.js';
-import { encodeQueueCursor } from '../domain/ver.js';
+import { encodeAccessLogCursor, encodeQueueCursor } from '../domain/ver.js';
 import { VerServiceV2 } from './ver.v2.js';
 import { useVerSuite } from '../../../../test-support/suites/ver.js';
 
@@ -20,7 +20,7 @@ describe('VerServiceV2.getMyApplicationStatus (S-FR-VER-7)', () => {
   it('no application is status none with the VerificationNone copy', async () => {
     await user(db, { id: id('andres') });
     const result = await setup().ver.getMyApplicationStatus({ businessId: id('andres') });
-    expect(result).toMatchObject({ status: 'none', applicationId: null, reapplyNotBefore: null, barred: false });
+    expect(result).toMatchObject({ status: 'none', applicationId: null, reapplyNotBefore: null, barred: false, previous: null });
     expect(result.decision).toMatchObject({ outcome: 'allowed', reasonCode: 'VerificationNone', citations: [{ rule: 'FR-VER-7', inputs: { status: 'none' } }] });
   });
 
@@ -29,6 +29,14 @@ describe('VerServiceV2.getMyApplicationStatus (S-FR-VER-7)', () => {
     const result = await setup().ver.getMyApplicationStatus({ businessId: id('andres') });
     expect(result).toMatchObject({ status: 'Rejected', applicationId, reapplyNotBefore: null, barred: true });
     expect(result.decision.reasonCode).toBe('VerificationBarred');
+  });
+
+  it('the latest application\'s public fields come back to start a new one, never its legal identity (QA 2026-12, BL-76)', async () => {
+    await business(db, id('andres'), 'Rejected', { reasonCode: 'DataMismatch' });
+    await db.query(`UPDATE "BusinessApplication" SET "businessName" = 'Cartas Andrés', "externalPresenceUrl" = 'https://instagram.com/cartasandres', city = 'Medellín'`);
+    const result = await setup().ver.getMyApplicationStatus({ businessId: id('andres') });
+    expect(result.previous).toEqual({ businessName: 'Cartas Andrés', externalPresenceUrl: 'https://instagram.com/cartasandres', city: 'Medellín' });
+    expect(JSON.stringify(result)).not.toMatch(/legalIdentity|documentUploadKeys/);
   });
 });
 
@@ -104,6 +112,16 @@ describe('VerServiceV2.getApplicationForReview (VER-3, AD-VER-2)', () => {
     expect(JSON.stringify(audits)).not.toContain('9001234568');
   });
 
+  it('an approval has a decision with no reason or note; an admin account that no longer exists has no name (QA 2026-12, BL-80)', async () => {
+    await admin(db);
+    const applicationId = await business(db, id('andres'), 'Approved');
+    await db.query(`UPDATE "BusinessApplication" SET "decidedBy" = $1 WHERE id = $2`, [id('gone'), applicationId]);
+    await ins(db, 'BusinessApplicationLegalIdentity', { applicationId, type: 'NIT', number: '9001234568', documentKeys: ['ver-documents/doc1'] }, 'created');
+    const { decision } = await setup().ver.getApplicationForReview({ applicationId, actorId: id('admin') });
+    expect(decision).toEqual({ decidedAt: at(-DAY), decidedBy: id('gone'), decidedByName: null, reasonCode: null, reasonText: null, note: null });
+    expect(await rows(db, 'LegalIdentityAccessLog')).toMatchObject([{ fieldsRead: ['type', 'number', 'documentKeys'] }]);
+  });
+
   it('a failed signing writes no granted row and no audit row', async () => {
     const applicationId = await scene();
     const { w, ver } = setup();
@@ -136,6 +154,18 @@ describe('VerServiceV2.listLegalIdentityAccess (S-FR-VER-5.audit)', () => {
     expect(onlyB).toEqual({ rows: [expect.objectContaining({ logId: id('log99') })], nextCursor: null });
   });
 
+  it('each row names its actor and the application\'s business; a row with no actor has no name (QA 2026-12, BL-83)', async () => {
+    await admin(db);
+    const a = await business(db, id('andres'), 'Pending');
+    await ins(db, 'LegalIdentityAccessLog', logRow(1, a), 'none');
+    await ins(db, 'LegalIdentityAccessLog', { ...logRow(2, a), actorId: null, procedure: 'job:document-retention' }, 'none');
+    const { rows: page } = await setup().ver.listLegalIdentityAccess({ adminId: id('admin'), cursor: null });
+    expect(page).toMatchObject([
+      { logId: id('log2'), actorId: null, actorName: null, businessName: `Tienda ${id('andres').slice(0, 6)}` },
+      { logId: id('log1'), actorId: id('admin'), actorName: id('admin'), businessName: `Tienda ${id('andres').slice(0, 6)}` },
+    ]);
+  });
+
   it('a non-admin is AdminOnly, and a queue cursor is refused here', async () => {
     await user(db, { id: id('camila') });
     await admin(db);
@@ -143,6 +173,40 @@ describe('VerServiceV2.listLegalIdentityAccess (S-FR-VER-5.audit)', () => {
     expect(codeOf(await caught(() => ver.listLegalIdentityAccess({ adminId: id('camila'), cursor: null })))).toBe('AdminOnly');
     const queueCursor = encodeQueueCursor({ submittedAt: at(0), id: id('x') });
     expect(codeOf(await caught(() => ver.listLegalIdentityAccess({ adminId: id('admin'), cursor: queueCursor })))).toBe('RequestValidationFailed');
+  });
+});
+
+describe('VerServiceV2.listApplicationDecisions (S-FR-VER-5.decisions, QA 2026-12, BL-80)', () => {
+  async function decided(n: number, adminId: string) {
+    const applicationId = id(`app${n}`);
+    await ins(db, 'BusinessApplication', {
+      id: applicationId, businessId: id('andres'), status: 'Approved', businessName: 'Tienda Andrés', city: 'Medellín', externalPresenceUrl: 'https://instagram.com/tienda',
+      submittedAt: at(-2 * DAY), consentAt: at(-2 * DAY), consentVersion: 'privacy-v1', decidedBy: adminId, decidedAt: at(n * 1000),
+    });
+    await ins(db, 'ApplicationDecisionLog', { id: id(`dec${n}`), applicationId, adminId, decision: 'Approved', reasonCode: null, createdAt: at(n * 1000) }, 'none');
+  }
+
+  it('pages 50 at a time, newest first; an admin account that no longer exists has no name', async () => {
+    await admin(db);
+    await user(db, { id: id('andres'), sellerTrack: 'business' });
+    for (let n = 0; n < 50; n++) await decided(n, id('admin'));
+    await decided(99, id('gone'));
+    const { ver } = setup();
+    const first = await ver.listApplicationDecisions({ adminId: id('admin'), cursor: null });
+    expect(first.rows).toHaveLength(50);
+    expect(first.rows[0]).toMatchObject({ logId: id('dec99'), adminId: id('gone'), adminName: null });
+    expect(first.rows[1]).toMatchObject({ logId: id('dec49'), adminName: id('admin') });
+    const second = await ver.listApplicationDecisions({ adminId: id('admin'), cursor: first.nextCursor });
+    expect(second).toEqual({ rows: [expect.objectContaining({ logId: id('dec0'), businessName: 'Tienda Andrés' })], nextCursor: null });
+  });
+
+  it('a non-admin is AdminOnly, and an access-log cursor is refused here', async () => {
+    await user(db, { id: id('camila') });
+    await admin(db);
+    const { ver } = setup();
+    expect(codeOf(await caught(() => ver.listApplicationDecisions({ adminId: id('camila'), cursor: null })))).toBe('AdminOnly');
+    const accessCursor = encodeAccessLogCursor({ createdAt: at(0), id: id('x') });
+    expect(codeOf(await caught(() => ver.listApplicationDecisions({ adminId: id('admin'), cursor: accessCursor })))).toBe('RequestValidationFailed');
   });
 });
 

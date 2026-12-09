@@ -13,7 +13,7 @@ import type { IUserRepository } from '../ports/idn.js';
 import type { IdnRepository, IndividualProfileRow } from '../ports/idn.v2.js';
 import type { IBusinessApplicationRepository, IBusinessProfileRepository, IRejectionReasonRepository } from '../ports/ver.js';
 import type {
-  AccessLogListRow, AccessLogRow, ApplicationRow, ApplicationStatusRow, ApplicationTransition, BusinessProfileRow, DecisionLogRow, DecisionState,
+  AccessLogListRow, AccessLogRow, ApplicationRow, ApplicationStatusRow, ApplicationTransition, BusinessProfileRow, DecisionListRow, DecisionLogRow, DecisionState,
   PaymentInstructionsRow, QueueRow, RejectionReasonChangeRow, RejectionReasonRow, VerRepository,
 } from '../ports/ver.v2.js';
 
@@ -334,7 +334,7 @@ export class PgVerRepository implements Omit<VerRepository, keyof IdnRepository 
 
   async readApplicationStatus(tx: Tx, businessId: CuidId): Promise<ApplicationStatusRow | null> {
     const { rows } = await tx.query<Omit<ApplicationStatusRow, 'reapplyNotBefore'> & { reapplyNotBefore: Date | null }>(
-      `SELECT id, status, "reapplyBarred", "reapplyNotBefore", "rejectionReasonCode" FROM "BusinessApplication"
+      `SELECT id, status, "reapplyBarred", "reapplyNotBefore", "rejectionReasonCode", "businessName", "externalPresenceUrl", city FROM "BusinessApplication"
         WHERE "businessId" = $1 ORDER BY "submittedAt" DESC, id DESC LIMIT 1`,
       [businessId],
     );
@@ -443,12 +443,27 @@ export class PgVerRepository implements Omit<VerRepository, keyof IdnRepository 
     // The keyset predicate exists only after a first page, never as `OR $1 IS NULL`; likewise the filter.
     const where: string[] = [];
     const params: unknown[] = [];
-    if (applicationId !== null) where.push(`"applicationId" = $${params.push(applicationId)}`);
-    if (before !== null) where.push(`("createdAt", id) < ($${params.push(before.createdAt)}, $${params.push(before.id)})`);
+    if (applicationId !== null) where.push(`g."applicationId" = $${params.push(applicationId)}`);
+    if (before !== null) where.push(`(g."createdAt", g.id) < ($${params.push(before.createdAt)}, $${params.push(before.id)})`);
     const { rows } = await tx.query<Omit<AccessLogListRow, 'at'> & { at: Date }>(
-      `SELECT id AS "logId", "actorId", "applicationId", "fieldsRead", outcome, procedure, "createdAt" AS at
-         FROM "LegalIdentityAccessLog"${where.length > 0 ? ` WHERE ${where.join(' AND ')}` : ''}
-        ORDER BY "createdAt" DESC, id DESC LIMIT $${params.push(limit)}`,
+      `SELECT g.id AS "logId", g."actorId", g."applicationId", a."businessName", g."fieldsRead", g.outcome, g.procedure, g."createdAt" AS at
+         FROM "LegalIdentityAccessLog" g JOIN "BusinessApplication" a ON a.id = g."applicationId"${where.length > 0 ? ` WHERE ${where.join(' AND ')}` : ''}
+        ORDER BY g."createdAt" DESC, g.id DESC LIMIT $${params.push(limit)}`,
+      params,
+    );
+    return rows.map((r) => ({ ...r, at: r.at.toISOString() }));
+  }
+
+  async listDecisions(tx: Tx, before: AccessLogKey | null, limit: number): Promise<DecisionListRow[]> {
+    // As above: the keyset predicate exists only after a first page.
+    const params: unknown[] = [];
+    const where = before === null ? '' : ` WHERE (d."createdAt", d.id) < ($${params.push(before.createdAt)}, $${params.push(before.id)})`;
+    const { rows } = await tx.query<Omit<DecisionListRow, 'at'> & { at: Date }>(
+      `SELECT d.id AS "logId", d."applicationId", a."businessId", a."businessName", d.decision, d."reasonCode",
+              r."textEsCo" AS "reasonText", a."rejectionNote" AS note, d."adminId", d."createdAt" AS at
+         FROM "ApplicationDecisionLog" d JOIN "BusinessApplication" a ON a.id = d."applicationId"
+         LEFT JOIN "RejectionReason" r ON r.code = d."reasonCode"${where}
+        ORDER BY d."createdAt" DESC, d.id DESC LIMIT $${params.push(limit)}`,
       params,
     );
     return rows.map((r) => ({ ...r, at: r.at.toISOString() }));

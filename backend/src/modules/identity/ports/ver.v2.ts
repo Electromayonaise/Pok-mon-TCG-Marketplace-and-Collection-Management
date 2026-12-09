@@ -120,6 +120,8 @@ export interface VerRepository extends IdnRepository {
   insertAccessLog(tx: Tx, row: AccessLogRow, now: IsoInstant): Promise<boolean>;
   /** S-FR-VER-5.audit: rows before `before` by `("createdAt", id)` DESC, optionally one application's. */
   listAccessLog(tx: Tx, before: AccessLogKey | null, applicationId: CuidId | null, limit: number): Promise<AccessLogListRow[]>;
+  /** S-FR-VER-5.decisions (QA 2026-12, BL-80): decision rows before `before` by `("createdAt", id)` DESC, with the application's name and note and the reason's text. */
+  listDecisions(tx: Tx, before: AccessLogKey | null, limit: number): Promise<DecisionListRow[]>;
 }
 
 /** VER-3: the review read; `documentKeys` are bucket-qualified (`ver-documents/<cuid2>`). */
@@ -134,6 +136,12 @@ export interface ApplicationForReviewRow {
   type: 'NIT' | 'CC';
   number: string;
   documentKeys: string[];
+  /** QA 2026-12, BL-80: null while Pending; the reason's columns are null for an approval. */
+  decidedBy: CuidId | null;
+  decidedAt: IsoInstant | null;
+  rejectionReasonCode: string | null;
+  rejectionReasonText: string | null;
+  rejectionNote: string | null;
 }
 
 /** VER-3: one `"LegalIdentityAccessLog"` row; a denial reads no field. */
@@ -151,6 +159,7 @@ export interface AccessLogListRow {
   logId: CuidId;
   actorId: CuidId | null;
   applicationId: CuidId;
+  businessName: string;
   fieldsRead: string[];
   outcome: 'granted' | 'denied';
   procedure: string;
@@ -172,6 +181,10 @@ export interface ApplicationStatusRow {
   reapplyBarred: boolean;
   reapplyNotBefore: IsoInstant | null;
   rejectionReasonCode: string | null;
+  /** QA 2026-12, BL-76: the public fields a new application starts from. */
+  businessName: string;
+  externalPresenceUrl: string;
+  city: string;
 }
 
 /** S-FR-VER-8: one `"RejectionReason"` row; `cooldownDays` is null exactly when `barred`. */
@@ -219,4 +232,18 @@ export interface DecisionLogRow {
   adminId: CuidId;
   decision: 'Approved' | 'Rejected';
   reasonCode: string | null;
+}
+
+/** S-FR-VER-5.decisions: one decision as the admin reads it; the reason's text is its current one. */
+export interface DecisionListRow {
+  logId: CuidId;
+  applicationId: CuidId;
+  businessId: CuidId;
+  businessName: string;
+  decision: 'Approved' | 'Rejected';
+  reasonCode: string | null;
+  reasonText: string | null;
+  note: string | null;
+  adminId: CuidId;
+  at: IsoInstant;
 }

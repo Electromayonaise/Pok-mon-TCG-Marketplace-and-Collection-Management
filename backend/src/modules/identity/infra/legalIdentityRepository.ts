@@ -16,14 +16,16 @@ export class PgLegalIdentityRepository implements Pick<VerRepository, 'insertLeg
 
   /** VER-3 Q2: the one instrumented read (AD-VER-2 rule 5); the caller logs it in the same transaction. */
   async readForReview(tx: Tx, applicationId: CuidId): Promise<ApplicationForReviewRow | null> {
-    const { rows } = await tx.query<Omit<ApplicationForReviewRow, 'submittedAt'> & { submittedAt: Date }>(
+    const { rows } = await tx.query<Omit<ApplicationForReviewRow, 'submittedAt' | 'decidedAt'> & { submittedAt: Date; decidedAt: Date | null }>(
       `SELECT a.id AS "applicationId", a."businessId", a."businessName", a.city, a."externalPresenceUrl", a."submittedAt", a.status,
-              l.type, l.number, l."documentKeys"
+              l.type, l.number, l."documentKeys",
+              a."decidedBy", a."decidedAt", a."rejectionReasonCode", r."textEsCo" AS "rejectionReasonText", a."rejectionNote"
          FROM "BusinessApplication" a JOIN "BusinessApplicationLegalIdentity" l ON l."applicationId" = a.id
+         LEFT JOIN "RejectionReason" r ON r.code = a."rejectionReasonCode"
         WHERE a.id = $1`,
       [applicationId],
     );
     const r = rows[0];
-    return r === undefined ? null : { ...r, submittedAt: r.submittedAt.toISOString() };
+    return r === undefined ? null : { ...r, submittedAt: r.submittedAt.toISOString(), decidedAt: r.decidedAt?.toISOString() ?? null };
   }
 }

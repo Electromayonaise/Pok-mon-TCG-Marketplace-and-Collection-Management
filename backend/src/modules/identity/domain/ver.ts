@@ -139,6 +139,16 @@ export function decodeAccessLogCursor(cursor: string): AccessLogKey | null {
   return key === null ? null : { createdAt: key[0], id: key[1] };
 }
 
+/** S-FR-VER-5.decisions (QA 2026-12, BL-80): the decision list's keyset, tagged so no other list's cursor reads here. */
+export function encodeDecisionCursor(key: AccessLogKey): string {
+  return encodeKeyset('decisions', key.createdAt, key.id);
+}
+
+export function decodeDecisionCursor(cursor: string): AccessLogKey | null {
+  const key = decodeKeyset('decisions', cursor);
+  return key === null ? null : { createdAt: key[0], id: key[1] };
+}
+
 /**
  * MSG-3 Q1 / Q-fail: the latest application's status as messaging eligibility (FR-IDN-6, AD-MSG-2 rule 2).
  * `Approved` and `Pending` receive messages; anything else (`Rejected`, no application) is null.

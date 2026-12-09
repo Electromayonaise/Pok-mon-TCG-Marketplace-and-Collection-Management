@@ -176,6 +176,7 @@ function resolvers(s: { idn: IdnServiceV2; ver: VerServiceV2; cat: CatServiceV2;
     'verification.legalIdentityAudit': ({ cursor, applicationId }, adminId) =>
       s.ver.listLegalIdentityAccess({ cursor, adminId, ...(applicationId ? { applicationId } : {}) }),
     'verification.queue': ({ cursor }, adminId) => s.ver.listReviewQueue({ cursor, adminId }),
+    'verification.decisions': ({ cursor }, adminId) => s.ver.listApplicationDecisions({ cursor, adminId }),
     'verification.myStatus': (_input, businessId) => s.ver.getMyApplicationStatus({ businessId }),
     'verification.reasons.list': (_input, adminId) => s.ver.listRejectionReasons({ adminId }),
     'verification.reasons.upsert': (input, adminId) => s.ver.upsertRejectionReason({ ...input, adminId }),

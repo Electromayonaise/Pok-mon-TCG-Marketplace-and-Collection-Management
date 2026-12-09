@@ -37,7 +37,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | P1 risks PASS | 100 % | 7 / 7 | MET |
 | P2 risks PASS | 100 % | 1 / 1 | MET |
 | §14 AD rows PASS | 100 % | 62 / 62 | MET |
-| Test ids enforced green | 100 % | 435 / 435 | MET |
+| Test ids enforced green | 100 % | 437 / 437 | MET |
 | Unmapped requirements (no test or no story; a waived NFR maps to its waiver) | 0 | 0 | MET |
 | Static checks (ids defined, risks registered, statuses known) | 0 problems | 0 | MET |
 
@@ -73,9 +73,9 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | NFRs with an evidence row (nfr-evidence.md) | 56 / 56 |
 | NFRs with a test | 55 / 56 |
 | NFR evidence status (an NFR with two statuses counts under each) | Green — ATDD: 37; Green — gate: 9; Green — benchmark: 17; Deferred — launch: 3 |
-| Contract clauses | 116 |
-| Test ids (Vitest) / enforced green / red | 435 / 435 / 0 |
-| `solu2-atdd`: files / `it` blocks | 27 / 388 |
+| Contract clauses | 117 |
+| Test ids (Vitest) / enforced green / red | 437 / 437 / 0 |
+| `solu2-atdd`: files / `it` blocks | 27 / 390 |
 | `solu2-nfr`: files / `it` blocks | 15 / 30 |
 | `solu2-fitness`: files / `it` blocks | 2 / 13 |
 | Playwright journeys: specs / tests | 4 / 6 |
@@ -96,10 +96,10 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | FR-IDN-6 | Messaging, review-target and seller-kind queries (CAP-18, CAP-7, CAP-1); clauses MSG-3, S-FR-IDN-6 | 2.5 (done), 9.1 (done) | 5: `MSG-3.MEC`, `MSG-3.Q1`, `MSG-3.QF1` +2 | `atdd/idn_contracts.test.ts`, `atdd/msg_contracts.test.ts` | `idn-domain.test.ts`, `idn.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 5/5 | PASS |
 | FR-IDN-7 | Authentication and admin gating (CAP-15, CAP-28); clauses S-FR-IDN-7 | 2.4 (done), 2.6 (done) | 9: `S-FR-IDN-7.f`, `S-FR-IDN-7.h`, `S-FR-IDN-7.signin.h` +6 | `atdd/idn_auth.test.ts`, `atdd/idn_contracts.test.ts`, `e2e/binder.spec.ts`, `e2e/inbox.spec.ts` | `idn-domain.test.ts`, `idn.v2.test.ts` | `gate:atdd-red:impl1` › gate; `npx playwright test` › e2e | green 9/9 | PASS |
 | FR-VER-1 | Submit a business application (CAP-15, CAP-5); clauses IDN-1, VER-2 | 2.1 (done), 2.2 (done), 3.1 (done), 3.3 (done) | 14: `IDN-1.I1`, `IDN-1.ingress.f`, `IDN-1.ingress.h` +11 | `atdd/idn_contracts.test.ts`, `atdd/ver_contracts.test.ts` | `ver-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 14/14 | PASS |
-| FR-VER-2 | Admin review queue (CAP-15); clauses VER-3, S-FR-VER-2 | 3.4 (done), 3.5 (done) | 8: `S-FR-VER-2.f`, `S-FR-VER-2.h`, `VER-3.I1` +5 | `atdd/ver_contracts.test.ts`, `atdd/ver_supporting.test.ts` | `ver-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | PASS |
+| FR-VER-2 | Admin review queue (CAP-15); clauses VER-3, S-FR-VER-2 | 3.4 (done), 3.5 (done) | 9: `S-FR-VER-2.f`, `S-FR-VER-2.h`, `VER-3.I1` +6 | `atdd/ver_contracts.test.ts`, `atdd/ver_supporting.test.ts` | `ver-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 9/9 | PASS |
 | FR-VER-3 | Approve (CAP-15, CAP-5); clauses VER-1 | 3.2 (done), 3.3 (done) | 7: `VER-1.I1`, `VER-1.MEC`, `VER-1.P2` +4 | `atdd/ver_contracts.test.ts` | `ver-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | PASS |
 | FR-VER-4 | Reject with a policy reason (CAP-15); clauses VER-1 | 3.2 (done), 3.3 (done) | 7: `VER-1.I1`, `VER-1.MEC`, `VER-1.P2` +4 | `atdd/ver_contracts.test.ts` | `ver-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | PASS |
-| FR-VER-5 | Access to legal identity only through admin review (CAP-15); clauses VER-3, S-FR-VER-5.audit | 3.4 (done) | 7: `S-FR-VER-5.audit.h`, `VER-3.I1`, `VER-3.I2` +4 | `atdd/ver_contracts.test.ts`, `atdd/ver_supporting.test.ts` | `ver-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | PASS |
+| FR-VER-5 | Access to legal identity only through admin review (CAP-15); clauses VER-3, S-FR-VER-5.audit, S-FR-VER-5.decisions | 3.4 (done) | 9: `S-FR-VER-5.audit.h`, `S-FR-VER-5.decisions.h`, `VER-3.I1` +6 | `atdd/ver_contracts.test.ts`, `atdd/ver_supporting.test.ts` | `ver-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 9/9 | PASS |
 | FR-VER-6 | Reapplication policy (CAP-15); clauses VER-2 | 3.1 (done), 3.3 (done) | 7: `VER-2.I1`, `VER-2.I2`, `VER-2.P1` +4 | `atdd/ver_contracts.test.ts` | `ver-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | PASS |
 | FR-VER-7 | Applicant status view (CAP-15); clauses S-FR-VER-7 | 3.5 (done) | 2: `S-FR-VER-7.f`, `S-FR-VER-7.h` | `atdd/ver_supporting.test.ts` | `ver-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 2/2 | PASS |
 | FR-VER-8 | Rejection-reason policy settings (CAP-15); clauses S-FR-VER-8, S-FR-VER-8.list | 3.5 (done) | 3: `S-FR-VER-8.f`, `S-FR-VER-8.h`, `S-FR-VER-8.list.h` | `atdd/ver_supporting.test.ts` | `ver-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 3/3 | PASS |
@@ -218,8 +218,8 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | NFR-REP-1 | (mandatory edge case): | Reliability (MEC) | 13.1 (done), 13.2 (done), 13.3 (done), 13.4 (done), 13.5 (done) | `REP-1.MEC`, `REP-3.MEC` | 22 | `atdd/rep_contracts.test.ts`, `atdd/rep_reads.test.ts` | `gate:atdd-red:impl1` › gate | green 22/22 | Green — ATDD | PASS |
 | NFR-IDN-1 | getCapabilities | Performance | 2.3 (done), 2.5 (done) | `NFR-IDN-1.capabilities`, `NFR-IDN-1.eligibility`, `NFR-IDN-1.sellerKinds` | 3 | `nfr/idn1_latency.test.ts` | `gate:nfr-red:impl1` › gate | green 3/3 | Green — benchmark | PASS |
 | NFR-IDN-3 | 0 procedures accept a client-supplied role | Security | 1.1 (done) | `SYS-8.R2.static`, `SYS-8.R2` | 2 | `atdd/sys_contracts.test.ts`, `fitness/sys_fitness.test.ts` | `gate:atdd-red:impl1` › gate; `test:fitness:solu2` › gate | green 2/2 | Green — gate | PASS |
-| NFR-VER-2 | 100% of legalIdentity reads and denials are audited | Security (audit) | 2.5 (done), 3.4 (done) | `VER-3.I1`, `VER-3.I2`, `IDN-3.I1` | 7 | `atdd/idn_contracts.test.ts`, `atdd/ver_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | Green — ATDD | PASS |
-| NFR-VER-3 | the review queue | Performance | 3.4 (done) | `NFR-VER-3.queue`, `NFR-VER-3.sign` | 8 | `atdd/ver_contracts.test.ts`, `nfr/ver3_latency.test.ts` | `gate:atdd-red:impl1` › gate; `gate:nfr-red:impl1` › gate | green 8/8 | Green — benchmark | PASS |
+| NFR-VER-2 | 100% of legalIdentity reads and denials are audited | Security (audit) | 2.5 (done), 3.4 (done) | `VER-3.I1`, `VER-3.I2`, `IDN-3.I1` | 8 | `atdd/idn_contracts.test.ts`, `atdd/ver_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | Green — ATDD | PASS |
+| NFR-VER-3 | the review queue | Performance | 3.4 (done) | `NFR-VER-3.queue`, `NFR-VER-3.sign` | 9 | `atdd/ver_contracts.test.ts`, `nfr/ver3_latency.test.ts` | `gate:atdd-red:impl1` › gate; `gate:nfr-red:impl1` › gate | green 9/9 | Green — benchmark | PASS |
 | NFR-VER-4 | document uploads are ≤ 5 MB per file and at most 3 files | Performance / security | 3.1 (done), 3.3 (done) | `VER-2.P3`, `VER-2.P5` | 2 | `atdd/ver_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 2/2 | Green — ATDD, Deferred — launch | PASS (a part deferred to launch) |
 | NFR-CAT-1 | FR-CAT-1 over 10,000 entries in p95 ≤ 1,000 ms | Performance | 4.4 (done), 4.5 (done) | `NFR-CAT-1.provenance`, `NFR-CAT-1.browse` | 7 | `atdd/cat_contracts.test.ts`, `nfr/cat1_latency.test.ts`, `nfr/k6/reputation-profile.js` | `gate:atdd-red:impl1` › gate; `gate:nfr-red:impl1` › gate; `nfr:k6` › nfr-k6 | green 7/7 | Green — benchmark | PASS |
 | NFR-CAT-2 | a 10,000-row ingestion run completes in ≤ 120 s | Performance / integrity | 4.1 (done), 4.2 (done), 4.3 (done) | `CAT-2.I1`, `CAT-2.MEC` | 9 | `atdd/cat_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 9/9 | Green — ATDD | PASS |
@@ -373,7 +373,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | IDN-3 | core | FR-IDN-5, FR-IDN-1 | AD-IDN-1, AD-VER-2, AD-13, AD-SYS-8 | 5 | green 5/5 |
 | VER-1 | core | FR-VER-3, FR-VER-4 | AD-VER-1, AD-SYS-5, AD-SYS-2 | 7 | green 7/7 |
 | VER-2 | core | FR-VER-1, FR-VER-6, FR-IDN-4 | AD-SYS-8, AD-VER-3, AD-VER-1, AD-VER-2 | 7 | green 7/7 |
-| VER-3 | core | FR-VER-5, FR-VER-2 | AD-VER-2, AD-14, AD-SYS-8, AD-13 | 6 | green 6/6 |
+| VER-3 | core | FR-VER-5, FR-VER-2 | AD-VER-2, AD-14, AD-SYS-8, AD-13 | 7 | green 7/7 |
 | CAT-1 | core | FR-CAT-3 | AD-1, AD-CAT-1 | 5 | green 5/5 |
 | CAT-2 | core | FR-CAT-2, FR-CAT-4 | AD-CAT-1, AD-7, AD-8 | 9 | green 9/9 |
 | CAT-3 | core | FR-CAT-5, FR-CAT-6, FR-CAT-7 | AD-CAT-2, AD-SYS-6, AD-SYS-7 | 5 | green 5/5 |
@@ -408,7 +408,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | S-FR-IDN-6 | supporting | FR-IDN-6 | AD-IDN-1 | 2 | green 2/2 |
 | S-FR-IDN-7 | supporting | FR-IDN-7 | AD-16, AD-IDN-3, AD-SYS-8 | 9 | green 9/9 |
 | S-FR-VER-2 | supporting | FR-VER-2 | AD-VER-2 | 2 | green 2/2 |
-| S-FR-VER-7 | supporting | FR-VER-7 | AD-VER-3 | 2 | green 2/2 |
+| S-FR-VER-7 | supporting | FR-VER-7 | AD-VER-2, AD-VER-3 | 2 | green 2/2 |
 | S-FR-VER-8 | supporting | FR-VER-8 | AD-VER-1 | 3 | green 3/3 |
 | S-FR-VER-9 | supporting | FR-VER-9 | AD-9 | 2 | green 2/2 |
 | S-FR-CAT-1 | supporting | FR-CAT-1 | AD-1 | 2 | green 2/2 |
@@ -465,6 +465,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | P-INV.names | port | — | AD-1 | 1 | green 1/1 |
 | S-FR-VER-8.list | read model / mirror | FR-VER-8 | AD-VER-1 | 1 | green 1/1 |
 | S-FR-VER-5.audit | read model / mirror | FR-VER-5 | AD-VER-2, AD-13 | 1 | green 1/1 |
+| S-FR-VER-5.decisions | read model / mirror | FR-VER-5 | AD-VER-1 | 1 | green 1/1 |
 | CAT-1.runs | read model / mirror | FR-CAT-3 | AD-CAT-1 | 1 | green 1/1 |
 | CAT-2.quarantine | read model / mirror | FR-CAT-2, FR-CAT-4 | AD-CAT-1 | 1 | green 1/1 |
 | S-FR-ORD-2.url | read model / mirror | FR-ORD-2 | AD-14, AD-17, AD-SYS-8 | 1 | green 1/1 |

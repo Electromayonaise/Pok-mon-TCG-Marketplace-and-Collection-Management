@@ -199,6 +199,19 @@ describe('VER-3 — getApplicationForReview (contracts.md §2)', () => {
     expect(await rows(db, 'LegalIdentityAccessLog')).toMatchObject([{ outcome: 'granted', actorId: id('admin'), applicationId }]);
   });
 
+  it('[VER-3.Q5] a decided application names who decided it, when and why; a pending one has no decision (QA 2026-12, BL-80)', async () => {
+    const pending = await scene();
+    const rejected = await business(db, id('beatriz'), 'Rejected');
+    await db.query(`UPDATE "BusinessApplication" SET "rejectionNote" = 'El RUT no coincide con el nombre.' WHERE id = $1`, [rejected]);
+    await ins(db, 'BusinessApplicationLegalIdentity', { applicationId: rejected, type: 'NIT', number: '9001234571', documentKeys: ['ver-documents/doc2'] }, 'created');
+    const { ver } = setup();
+    expect((await ver.getApplicationForReview({ applicationId: pending, actorId: id('admin') })).decision).toBeNull();
+    expect((await ver.getApplicationForReview({ applicationId: rejected, actorId: id('admin') })).decision).toEqual({
+      decidedAt: at(-DAY), decidedBy: id('admin'), decidedByName: id('admin'),
+      reasonCode: 'DataMismatch', reasonText: 'Motivo de rechazo DataMismatch.', note: 'El RUT no coincide con el nombre.',
+    });
+  });
+
   it('[VER-3.P1] a non-admin is LegalIdentityAccessDenied (403), and the denial row survives the error', async () => {
     const applicationId = await scene();
     await user(db, { id: id('camila') });

@@ -74,6 +74,8 @@ export type { RequireMessagingEligibilityRequest, RequireMessagingEligibilityRes
 export type { ListRejectionReasonsRequest, ListRejectionReasonsResponse } from '../../../../src/modules/identity/index.js';
 // S-FR-VER-5.audit listLegalIdentityAccess
 export type { ListLegalIdentityAccessRequest, ListLegalIdentityAccessResponse } from '../../../../src/modules/identity/index.js';
+// S-FR-VER-5.decisions listApplicationDecisions
+export type { ListApplicationDecisionsRequest, ListApplicationDecisionsResponse } from '../../../../src/modules/identity/index.js';
 
 // ===== CAT (catalog) — contracts.md §3
 // CAT-1 startFeedRun

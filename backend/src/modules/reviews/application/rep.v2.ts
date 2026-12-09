@@ -282,7 +282,16 @@ export class RepServiceV2 implements RepV2UseCases {
       await requireAdmin(this.deps.repo, tx, input.adminId);
       return this.deps.repo.searchReviews(tx, escapeLike(input.query.trim()), page);
     }, { readOnly: true });
-    return paged('search', rows, (r) => ({ at: r.createdAt, id: r.reviewId }));
+    const result = paged('search', rows, (r) => ({ at: r.createdAt, id: r.reviewId }));
+    const names = await this.displayNames(result.rows.flatMap((r) => [r.reviewerId, r.targetUserId]));
+    return { ...result, rows: result.rows.map((r) => ({ ...r, reviewerName: names.get(r.reviewerId) ?? null, targetName: names.get(r.targetUserId) ?? null })) };
+  }
+
+  /** QA 2026-12, BL-83: the names the admin views show, through P-IDN.names; an account it does not know is absent. */
+  private async displayNames(userIds: readonly CuidId[]): Promise<Map<CuidId, string>> {
+    if (userIds.length === 0) return new Map();
+    const { names } = await this.deps.identity.getDisplayNames({ userIds: [...new Set(userIds)] });
+    return new Map(names.map((n) => [n.userId, n.displayName]));
   }
 
   /** S-FR-REP-6.log (AD-REP-3 rule 5): 50 log rows newest first by `(at desc, id)`, the order the 11.4 view merges. Zero writes. */
@@ -292,7 +301,9 @@ export class RepServiceV2 implements RepV2UseCases {
       await requireAdmin(this.deps.repo, tx, input.adminId);
       return this.deps.repo.listReviewModerationLog(tx, input.reasonCode ?? null, page);
     }, { readOnly: true });
-    return paged('log', rows, (r) => ({ at: r.at, id: r.logId }));
+    const result = paged('log', rows, (r) => ({ at: r.at, id: r.logId }));
+    const names = await this.displayNames(result.rows.map((r) => r.adminId));
+    return { ...result, rows: result.rows.map((r) => ({ ...r, adminName: names.get(r.adminId) ?? null })) };
   }
 
   /**
