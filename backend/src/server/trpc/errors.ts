@@ -109,7 +109,7 @@ function toIssues(i: core.$ZodIssue): ErrorIssue[] {
     case 'invalid_type':
       return [{ field, issue: EXPECTED[i.expected] ? `debe ser ${EXPECTED[i.expected]}` : 'tiene un tipo no válido' }];
     case 'too_small':
-      return [{ field, issue: i.inclusive && Number(i.minimum) === 1 && EMPTY[i.origin] ? EMPTY[i.origin] : bound(i.origin, 'al menos', i.inclusive ? 'mayor o igual a' : 'mayor que', i.minimum) }];
+      return [{ field, issue: (i.inclusive && Number(i.minimum) === 1 ? EMPTY[i.origin] : undefined) ?? bound(i.origin, 'al menos', i.inclusive ? 'mayor o igual a' : 'mayor que', i.minimum) }];
     case 'too_big':
       return [{ field, issue: bound(i.origin, 'como máximo', i.inclusive ? 'menor o igual a' : 'menor que', i.maximum) }];
     case 'invalid_format':
