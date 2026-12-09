@@ -81,7 +81,7 @@ export interface CatalogFilters {
   style?: string;
   artist?: string;
   kind?: CatalogKind;
-  /** A prefix of the card's name or of its Pokémon's English name. */
+  /** A prefix of the card's name or of its Pokémon's English name; finish words such as «brillante» narrow by the printing (QA 2026-12, BL-41). */
   nameQuery?: string;
   /** Only cards printed in this language (decision log Impl-2 #53). */
   language?: CatalogLanguage;

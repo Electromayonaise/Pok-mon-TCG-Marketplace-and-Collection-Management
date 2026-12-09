@@ -1614,6 +1614,12 @@ The core operations bind 58 FRs. The 38 below get a compact contract each (decis
 - **S-FR-CAT-1 — `catalog.browse(filters, page, pageSize ≤ 100)`.** Inbound + Outbound Port.
   - *P:* `pageSize` 1–100.
   - *Q:* entries ordered `(setId, numberSort, id)`, plus the total and facets, from one query. Zero writes.
+  - *Q (search, QA 2026-12, BL-41):*
+    - `nameQuery` is split on spaces. A finish word, compared without accents or case, narrows by the printing instead of the name:
+      - «brillante», «brillantes», «brillo», «holo», «holográfica(s)», «holográfico(s)» and «foil» mean `style = 'holo'` or a shiny rarity;
+      - «shiny», «variocolor» and «variocolores» mean a shiny rarity.
+    - The other words, joined by one space, stay an accent-blind prefix of the name or of the Pokémon's English name. A search made only of finish words filters by the printing alone.
+    - With `nameQuery`, the entries without a picture (none of their own and none from a twin) come after the ones with one, then `(setId, numberSort, id)`. A browse without `nameQuery` keeps the set's numbering.
   - *Errors:* only `RequestValidationFailed`.
   - *I:* `catalog` has no module dependencies (AD-1).
   - *Tests:* `[S-FR-CAT-1.h]` filtering by `pokemon` returns only matching entries in a stable order; `[S-FR-CAT-1.f]` `pageSize = 101` → `RequestValidationFailed`.

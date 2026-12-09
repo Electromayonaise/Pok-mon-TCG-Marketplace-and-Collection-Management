@@ -129,6 +129,29 @@ END`;
 const BROWSE_ORDER = `"setId", "numberSort", id`;
 
 /**
+ * QA 2026-12, BL-41: words of a search that name a finish, not a card ("charizard brillante" found nothing). Each maps to
+ * a fixed predicate on the printing; the other words stay the name's prefix. Keys are unaccented and lower-cased.
+ */
+const SHINY = `lower(rarity) LIKE '%shiny%'`;
+const HOLO_OR_SHINY = `(style = 'holo' OR ${SHINY})`;
+const FINISH_WORDS: Readonly<Record<string, string>> = {
+  brillante: HOLO_OR_SHINY, brillantes: HOLO_OR_SHINY, brillo: HOLO_OR_SHINY,
+  holo: HOLO_OR_SHINY, holografica: HOLO_OR_SHINY, holograficas: HOLO_OR_SHINY, holografico: HOLO_OR_SHINY, holograficos: HOLO_OR_SHINY, foil: HOLO_OR_SHINY,
+  shiny: SHINY, variocolor: SHINY, variocolores: SHINY,
+};
+const fold = (word: string) => word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** A search split into its finish predicates and the name prefix left once they are taken out (BL-41). */
+export function splitNameQuery(nameQuery: string): { finishes: string[]; name: string } {
+  const words = nameQuery.trim().split(/\s+/).filter((w) => w !== '');
+  const finishes = [...new Set(words.flatMap((w) => { const f = FINISH_WORDS[fold(w)]; return f === undefined ? [] : [f]; }))];
+  return { finishes, name: words.filter((w) => FINISH_WORDS[fold(w)] === undefined).join(' ') };
+}
+
+/** BL-41: a search lists the cards without a picture after the ones with one; a set's browse keeps its numbering. */
+const NO_IMAGE = `(e."imageUrl" IS NULL AND NOT EXISTS (SELECT 1 FROM "CatalogEntry" t WHERE t.id = e."imageTwinEntryId" AND t."imageUrl" IS NOT NULL))`;
+
+/**
  * S-FR-CAT-1's filter as a parameterized predicate: only the filters present are appended, never
  * `OR $n IS NULL`, so each shape keeps its own plan. `nameQuery` is a prefix of the unaccented,
  * lower-cased name, with LIKE's wildcards escaped.
@@ -140,9 +163,13 @@ function catalogPredicate(filters: CatalogFilters, params: unknown[]): string {
     if (filters[column] !== undefined) where.push(`${column} = $${params.push(filters[column])}`);
   }
   if (filters.nameQuery !== undefined) {
-    // The name, or the Pokémon's English name (decision log Impl-2 #53): each prefix match has its own index.
-    const prefix = `tezg_unaccent_lower($${params.push(filters.nameQuery.replace(/[\\%_]/g, '\\$&'))}) || '%'`;
-    where.push(`("nameKey" LIKE ${prefix} ESCAPE '\\' OR tezg_unaccent_lower(pokemon) LIKE ${prefix} ESCAPE '\\')`);
+    const { finishes, name } = splitNameQuery(filters.nameQuery);
+    where.push(...finishes);
+    if (name !== '' || finishes.length === 0) {
+      // The name, or the Pokémon's English name (decision log Impl-2 #53): each prefix match has its own index.
+      const prefix = `tezg_unaccent_lower($${params.push(name.replace(/[\\%_]/g, '\\$&'))}) || '%'`;
+      where.push(`("nameKey" LIKE ${prefix} ESCAPE '\\' OR tezg_unaccent_lower(pokemon) LIKE ${prefix} ESCAPE '\\')`);
+    }
   }
   return where.join(' AND ');
 }
@@ -577,18 +604,19 @@ export class PgCatRepository implements CatRepository {
   async browse(tx: Tx, filters: CatalogFilters, limit: number, offset: number): Promise<BrowseCatalogResponse> {
     const params: unknown[] = [];
     const where = catalogPredicate(filters, params);
-    const page = `SELECT ${ENTRY_COLUMNS}, e."numberSort" FROM m e ORDER BY ${BROWSE_ORDER} LIMIT $${params.push(limit)} OFFSET $${params.push(offset)}`;
+    const imagesFirst = filters.nameQuery !== undefined ? '"noImage", ' : '';
+    const page = `SELECT ${ENTRY_COLUMNS}, e."numberSort", ${NO_IMAGE} AS "noImage" FROM m e ORDER BY ${imagesFirst}${BROWSE_ORDER} LIMIT $${params.push(limit)} OFFSET $${params.push(offset)}`;
     const facet = (column: string) =>
       `(SELECT COALESCE(json_agg(json_build_object('value', v, 'count', c) ORDER BY v), '[]') FROM (SELECT ${column} AS v, count(*)::int AS c FROM m GROUP BY 1) f)`;
-    const { rows } = await tx.query<{ total: number; entries: (CatalogEntryDTO & { numberSort: number })[]; setFacet: BrowseCatalogResponse['facets'][number]['values']; kindFacet: BrowseCatalogResponse['facets'][number]['values'] }>(
+    const { rows } = await tx.query<{ total: number; entries: (CatalogEntryDTO & { numberSort: number; noImage: boolean })[]; setFacet: BrowseCatalogResponse['facets'][number]['values']; kindFacet: BrowseCatalogResponse['facets'][number]['values'] }>(
       `WITH m AS (SELECT * FROM "CatalogEntry" WHERE ${where})
        SELECT (SELECT count(*)::int FROM m) AS total,
-              (SELECT COALESCE(json_agg(p ORDER BY p."setId", p."numberSort", p."catalogEntryId"), '[]') FROM (${page}) p) AS entries,
+              (SELECT COALESCE(json_agg(p ORDER BY ${imagesFirst ? 'p."noImage", ' : ''}p."setId", p."numberSort", p."catalogEntryId"), '[]') FROM (${page}) p) AS entries,
               ${facet('"setId"')} AS "setFacet", ${facet('kind')} AS "kindFacet"`,
       params,
     );
     const r = rows[0]!;
-    return { entries: r.entries.map(({ numberSort: _sort, ...entry }) => entry), total: r.total, facets: [{ name: 'setId', values: r.setFacet }, { name: 'kind', values: r.kindFacet }] };
+    return { entries: r.entries.map(({ numberSort: _sort, noImage: _noImage, ...entry }) => entry), total: r.total, facets: [{ name: 'setId', values: r.setFacet }, { name: 'kind', values: r.kindFacet }] };
   }
 
   async matchIds(tx: Tx, filters: CatalogFilters, limit: number): Promise<CuidId[]> {

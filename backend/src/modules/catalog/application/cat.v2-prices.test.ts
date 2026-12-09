@@ -1,7 +1,7 @@
 // CatServiceV2's prices and reads, the edges the bound tests leave out. getPriceProvenance (CAT-3): input order,
 // no observation, a zero baseline, duplicate ids. fetchTrm and getFxRate (S-FR-CAT-8, AD-CAT-3): a stored row, an
 // identical and a mismatched re-fetch, a throwing source, and a date with no rate at all.
-// browseCatalog and the §15.11 ports: nameQuery's prefix and escaping, the facets, paging, the
+// browseCatalog and the §15.11 ports: nameQuery's prefix and escaping, its finish words and picture-last order (BL-41), the facets, paging, the
 // bounds, getEntry's 404, input order, asOf staleness and the history's from ≤ to.
 // Split from cat.v2.test.ts by the Impl-2 test review (HIGH-5); the shared Given steps are in test-support/suites/cat.ts.
 import { describe, expect, it } from 'vitest';
@@ -124,6 +124,27 @@ describe('CatServiceV2.browseCatalog (S-FR-CAT-1)', () => {
     expect(pika.facets).toEqual([{ name: 'setId', values: [{ value: id('seta'), count: 2 }] }, { name: 'kind', values: [{ value: 'card', count: 2 }] }]);
     expect((await cat.browseCatalog({ filters: { nameQuery: 'pika_' }, page: 1, pageSize: 24 })).entries.map((e) => e.catalogEntryId)).toEqual([id('e3')]);
     expect((await cat.browseCatalog({ filters: { nameQuery: '%' }, page: 1, pageSize: 24 })).total).toBe(0);
+  });
+
+  it('a finish word narrows by the printing and the rest stays the name prefix; a search lists cards without a picture last (QA 2026-12, BL-41)', async () => {
+    await catalogEntry(db, id('reg'), { name: 'Charizard ex', numberSort: 1 });
+    await catalogEntry(db, id('holo'), { name: 'Charizard ex', number: '002', numberSort: 2 });
+    await catalogEntry(db, id('shiny'), { name: 'Charizard', number: '003', numberSort: 3 });
+    await catalogEntry(db, id('pika'), { name: 'Pikachu', number: '004', numberSort: 4 });
+    await db.query(`UPDATE "CatalogEntry" SET style = 'regular', "imageUrl" = 'https://img.test/reg.png' WHERE id = $1`, [id('reg')]);
+    await db.query(`UPDATE "CatalogEntry" SET style = 'holo' WHERE id = $1`, [id('holo')]);
+    await db.query(`UPDATE "CatalogEntry" SET rarity = 'Shiny Rare', "imageUrl" = 'https://img.test/shiny.png' WHERE id = $1`, [id('shiny')]);
+    await db.query(`UPDATE "CatalogEntry" SET style = 'holo' WHERE id = $1`, [id('pika')]);
+    const { cat } = setup();
+    const ids = async (nameQuery: string) => (await cat.browseCatalog({ filters: { nameQuery }, page: 1, pageSize: 24 })).entries.map((e) => e.catalogEntryId);
+    // The holo printing has no picture, so it follows the shiny one; "Holográfica" folds to a finish word too.
+    expect(await ids('charizard brillante')).toEqual([id('shiny'), id('holo')]);
+    expect(await ids('Charizard Holográfica')).toEqual([id('shiny'), id('holo')]);
+    expect(await ids('variocolor charizard')).toEqual([id('shiny')]);
+    expect(await ids('holo')).toEqual([id('shiny'), id('holo'), id('pika')]);
+    expect(await ids('charizard')).toEqual([id('reg'), id('shiny'), id('holo')]);
+    // A set's browse keeps its numbering, picture or not.
+    expect((await cat.browseCatalog({ filters: {}, page: 1, pageSize: 24 })).entries.map((e) => e.catalogEntryId)).toEqual([id('reg'), id('holo'), id('shiny'), id('pika')]);
   });
 
   it('pages in (setId, numberSort, id) order with the total of every page, and refuses page 0 and pageSize 101', async () => {
