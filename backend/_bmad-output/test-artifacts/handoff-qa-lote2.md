@@ -23,6 +23,21 @@ Fecha: 2026-12-07. Sigue a `handoff-qa-mobile-usabilidad.md`. El backlog complet
   5. Después, el Lote 3 o el Lote B.
 - **Pendiente de producto:** D-04, el look por defecto para cuentas nuevas (BL-11).
 
+## Actualización 2026-12-08 (tarde): Lote 2 en producción, Lote 3 hecho, falta subirlo
+
+- **Lote 2** está en producción: es el PR #5 de tezg-frontend, y `main` está en `bc39538`.
+- **Lote 3** (decision log **#76**, de Martín): está completo en tezg-frontend, en la rama `fix/qa-batch-3`, **sin subir**. Tiene 9 commits: uno por grupo, la caminata de textos en e2e, los arreglos de la revisión (`99773b4`) y lo que encontró la corrida completa (`345a622`).
+  - El gate pasó: 24 archivos, 140 tests y un bundle de 165.6 KB de 170.
+  - La corrida completa de los 4 proyectos de Playwright pasó con la base recién resembrada: 175 pasados y 6 saltados a propósito por ancho de pantalla.
+  - La cabecera ahora mide su fila: por encima de 1024 px pasa al menú lateral cuando la fila completa no cabe (CRT, «Mi tienda», admin).
+- **PR #18 del backend:** tiene el CI en verde, pero todo su contenido ya está en `main` y apunta a una base vieja (`feat/real-catalog-fx-adapters`). Se recomienda cerrarlo sin merge.
+- **Siguiente:**
+  1. Con permiso: push de `fix/qa-batch-3` y abrir el PR en tezg-frontend. Con el CI en verde, fast-forward de `main`, que despliega, y verificar en producción.
+  2. Push del backend (`feat/production-adapters`, con la #75 y la #76).
+  3. **Lote B** (backend y contrato, en una rama nueva): BL-53 (BE), BL-33, BL-32, BL-64 (trd.v2 más el rol del lector en la oferta), BL-47, BL-54, BL-57, BL-58, BL-38, BL-41, BL-80/83, BL-76, BL-21 (BE), BL-55/59, BL-86/66. También lo que el #76 deja pendiente.
+  4. Las decisiones de producto D-01 a D-08, cada una con opciones y una recomendada.
+- **Nota de pruebas:** los journeys corren en serie, así que si uno falla los siguientes no corren. Resembrar la base antes de cada corrida completa (`npm run seed:demo` con `DATABASE_URL` de `tezg_demo`).
+
 ## Siguiente: Lote 2, primitivas y patrones (frontend)
 
 Hay unos 20 ítems; el detalle y las pruebas e2e del lote están en `BACKLOG.md` §4:
@@ -57,7 +72,7 @@ Después vienen el Lote 3 (por áreas) y el Lote B (backend y contrato, que incl
 - **Reglas:**
   - Commits y PRs sin atribución de IA.
   - No hacer push ni desplegar sin preguntar.
-  - Cada decisión va al decision log «on behalf of both». La próxima entrada es la **#75, de Mateo Rubio**.
+  - Cada decisión va al decision log «on behalf of both». La próxima entrada es la **#77, de Mateo Rubio**.
   - Nada que sea de pago o que pida tarjeta.
   - Los secretos nunca se imprimen.
   - Como máximo 2 subagentes a la vez.
@@ -65,4 +80,4 @@ Después vienen el Lote 3 (por áreas) y el Lote B (backend y contrato, que incl
 
 ## Prompt para la próxima sesión
 
-> Lee el handoff en A:\Deployments\Pok-mon-TCG-Marketplace-and-Collection-Management\backend\_bmad-output\test-artifacts\handoff-qa-lote2.md. Primero verifica el deploy pendiente del arreglo del título en iPad (848ce00) y luego seguimos con el Lote 2 del backlog de QA.
+> Lee el handoff en A:\Deployments\Pok-mon-TCG-Marketplace-and-Collection-Management\backend\_bmad-output\test-artifacts\handoff-qa-lote2.md. Mira la actualización de la tarde del 2026-12-08: si el Lote 3 ya está en producción, verifica el deploy; si no, empieza por su PR. Luego seguimos con el Lote B y las decisiones de producto D-01 a D-08, con opciones recomendadas para cada una.

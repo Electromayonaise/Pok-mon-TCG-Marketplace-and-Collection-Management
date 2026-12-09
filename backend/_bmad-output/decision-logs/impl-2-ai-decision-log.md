@@ -1982,3 +1982,101 @@
   - `main` was fast-forwarded to `bc39538`, which deploys. The backend `main` moved to this repo's docs head the same day; its `nfr-k6` job failed once on load thresholds on a docs-only push, passed on a rerun, and the backend deployed.
 - **Artifact changed:** tezg-frontend, 57 files: the primitives (`TextField`, `Checkbox`, `ConfirmDialog`, `nav`, `useDisclosure`), the patterns (`useAction`, `ErrorSummary`, `DataTable`, `Rating`), `ui/fx/adapters.tsx` and its vendored PeekRating, the form pages of collections, selling, the shop, admin and trading, `theme/tokens.css`, `docs/THEMES.md`, `i18n/en.ts`, and the unit and e2e tests.
 - **Decided by:** Mateo Rubio, on behalf of both.
+
+### 76. QA batch 3: the shell, the charts, the catalog and binder, trades and selling, buying and messages, and the shop and admin desks (QA, tezg-frontend)
+
+- **Phase:** QA batch 3 of the 93-item backlog (`qa-2026-12/BACKLOG.md`). It started once batch 2 (#75) was in production at `bc39538`. The work is in tezg-frontend, on the branch `fix/qa-batch-3`.
+- **Options and choice:** the agent kept the format chosen in #75, one PR with one commit per group. After the review it added one commit with the fixes. A last commit (`345a622`) holds what the full Playwright run found. Martín asked for batch 3, then batch B, then the product decisions, each with options and a recommended one.
+- **AI output (summary):**
+  - **Group 1, the shell and shared copy** (BL-06, BL-07, BL-08, BL-28, BL-34, BL-36):
+    - the skip link is the shell's first grid row, so a short page keeps its footer at the bottom of the screen;
+    - the focused skip link opens as a strip above the header instead of covering the logo;
+    - «Ingresar» in the header returns to the page it was opened from;
+    - `/verificar-correo` says where the link is when it has no token;
+    - your own trade rounds read «Ofreciste», not «Tú ofreció»;
+    - Cuenta shows no selling block to the admin.
+  - **Group 2, the charts** (BL-37, BL-39, BL-46):
+    - the y axis of the price history fits the data when the low is above half the high;
+    - bars are drawn only on a zero axis, and stale stretches are dotted;
+    - under 480 px the figures sit in a readout above the plot;
+    - a single price says when tracking started;
+    - collection value uses the same SVG chart in every look, and the ASCII chart is retired;
+    - the card page has two columns from 768 px.
+  - **Group 3, the catalog, Cerca de ti, the binder and Agregar carta** (BL-40, BL-43 to BL-45, BL-48 to BL-51):
+    - on a phone the filters fold under «Filtros (n activos)», a new FilterPanel pattern;
+    - Cerca de ti remembers the chosen city on the device and widens an empty search up to 300 km;
+    - the binder shows two pages only when a pocket is at least 130 px;
+    - the binder's card panel is a modal dialog, and a touch hold without movement counts as a tap;
+    - the add form stays in view beside the results, and the link form is folded under «¿No la encuentras?»;
+    - chart tables scroll in their own box, where a year of rows had been 14,000 px of page;
+    - suggestions name the card from their order.
+  - **Group 4, trades and selling** (BL-56, BL-60, BL-62, BL-63, BL-65, BL-67, BL-68):
+    - offers and trades show a «Das» / «Recibes» ledger with reference prices and totals;
+    - trade rows are named by card and counterparty, with «Te toca» or «Esperando a …»;
+    - Rechazar and «Retirar mi oferta» ask first in a dialog;
+    - «Vender» is in the navigation for everyone, and «Verificar mi tienda» replaces «Registrar mi tienda»;
+    - a card page opens a sell form with that card chosen, and the price field shows the reference and the cheapest listing;
+    - the owner manages a listing from the listing page itself.
+  - **Group 5, buying and messages** (BL-70 to BL-74):
+    - the composer is one row that grows to about five lines, and its counter appears only from 90 %;
+    - with the keyboard up at 390×500, the thread keeps at least 240 px;
+    - a failed send is reported inside the composer;
+    - the purchase page lists the three steps before anything is reserved, and its button reads «Reservar y ver cómo pagar»;
+    - a listing says what «Comprar» does, or that an individual seller agrees the deal on WhatsApp;
+    - every order shows the support contact;
+    - web addresses in messages are links.
+  - **Group 6, the shop desk, the admin panel and reviews** (BL-75, BL-78, BL-79, BL-81, BL-82, BL-84, BL-85, BL-87, BL-88):
+    - a rejected application gives the reason in plain words and the way back. The words come from a frontend map of the five reason codes;
+    - a shop with no commission balance is told on its order desk that its listings are paused;
+    - the step track becomes a compact vertical timeline on a phone;
+    - approving asks first, and both admin decisions say what the shop will see;
+    - reject reasons are full-width choices with none picked, checked on submit;
+    - moderation puts listings above reviews;
+    - a commission rate without a date is refused at the field;
+    - application documents are plain links with a hint. They get no HEAD probe, which cross-origin storage could refuse;
+    - a review's rating starts unchosen and asks for stars on submit;
+    - the seller profile shows the review action that applies, or why there is none.
+  - **The copy walk:** an e2e test walks Camila's and Julián's pages and the first trade, order and thread of each. It checks that none of them reads «Tú ofreció», «a. m..», «1 elementos» or «1 caracteres».
+  - **Review:** one code-review agent read the diff. The agent fixed these findings in commit `99773b4`:
+    - the listing page's «Desactivar» left the owner on «No disponible», because `inventory.get` does not serve a deactivated listing even to its owner. It now goes to Mis publicaciones.
+    - a trade whose listing is no longer served lost its actions. The reader's side now comes from their sent offers. This is a stopgap: the proper fix, the viewer's role on the offer, goes to batch B with BL-64;
+    - the reject-dialog e2e opened a real application, which is an audited command. It now stubs the read;
+    - Cerca de ti starts on «Elige tu ciudad», so choosing Bogotá is remembered;
+    - a flat price chart had its top tick placed wrong;
+    - the quiet counter lost its live region;
+    - the decorated rating had no group name.
+  - **Found by the full run** (commit `345a622`):
+    - With «Vender» in the navigation, the header wrapped to two rows on an iPad held sideways (1180 px) in the CRT look, whose letters are wider.
+      - The header now measures its row: above 1024 px it uses the drawer whenever the full row would wrap.
+      - It tries the full row again on a wider screen, another look or another set of tabs.
+      - Checked at 1100 to 1920 px for the shop and the admin in both looks, and through a live switch of look: the header stays one row of 61 px.
+    - `journeys.spec.ts` still expected the old copy:
+      - «Es tu turno» and «Para encontrarse», which group 4 changed to «Te toca» and «Siguiente paso»;
+      - an «Aprobar» that approves at once, where group 6 asks first in a dialog.
+      - The journeys run in sequence, so the stale UJ-2 had kept UJ-3 through the scan journey from running at all.
+  - **Left for batch B or the backend:**
+    - the proposer's name, and the viewer's role on an offer;
+    - the listing's condition and delivery in the purchase summary, and the condition when adding a card (`addEntry`);
+    - the inbox preview;
+    - the paused state in the shop's inventory (SHOP-07);
+    - name search in the admin panel (ADM-09) and the applicant card (ADP-05);
+    - editing a hidden review (REV-10);
+    - TRA-06, LST-19, IPD-05, MAY-17, the prompt thumbnail, the ListingRanked plural, and BL-36 together with BL-33;
+    - DSC-09, which is a product decision.
+    - The backend should also stop putting the reason code and an ISO date in the rejection's `humanMessage`.
+- **Verification:** on the freshly seeded local stack, against `vite dev` on :4173:
+  - `npm run gate` passed: 140 vitest tests, and a 165.3 KB bundle against the 170 KB limit.
+  - Group 6's e2e passed 15 of 15 on the three phone and iPad projects. The copy walk passed 6 of 6.
+  - The first full run of all four projects, after the review fixes, had 2 failures:
+    - the header on the iPad held sideways;
+    - UJ-2, because an earlier interrupted run had already sold Venusaur ex.
+  - A second run on a fresh seed passed the header and failed UJ-2 on the copy. After that fix, UJ-4 failed on the approval dialog.
+  - With both journeys fixed, the gate passed again: 24 files, 140 tests and a 165.6 KB bundle. The journeys and foundation passed 13 of 13 on chromium.
+  - On commit `345a622`, a full run of all four projects on a fresh seed passed: 175 tests. Six were skipped on purpose by screen width (the drawer test on the iPad held sideways, the one-column and open-filter cases).
+- **Artifact changed:** tezg-frontend, 59 files:
+  - the shell (`Shell.tsx`, `layouts.module.css`);
+  - `PriceHistoryChart` and the new `FilterPanel`;
+  - the primitives `controls` and `Rating`, and `ui/fx/adapters.tsx`;
+  - the catalog, discovery, collections, trading, selling, listings, orders, messaging, shop, admin and review pages;
+  - `i18n/en.ts`, and the e2e tests in `mobile.spec.ts`.
+- **Decided by:** Martín, on behalf of both.
