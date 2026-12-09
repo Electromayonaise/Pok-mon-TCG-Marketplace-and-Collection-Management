@@ -32,7 +32,7 @@
     { "id": "P-IDN.capabilities", "module": "IDN", "method": "getCapabilities", "request": "GetCapabilitiesRequest", "response": "GetCapabilitiesResponse", "layer": "Outbound Port", "consumers": ["COM"] },
     { "id": "P-IDN.verification", "module": "IDN", "method": "getSellerVerification", "request": "GetSellerVerificationRequest", "response": "GetSellerVerificationResponse", "layer": "Outbound Port", "consumers": ["INV"] },
     { "id": "P-IDN.contact", "module": "IDN", "method": "getContactCard", "request": "GetContactCardRequest", "response": "GetContactCardResponse", "layer": "Outbound Port", "consumers": ["CON"] },
-    { "id": "P-IDN.names", "module": "IDN", "method": "getDisplayNames", "request": "GetDisplayNamesRequest", "response": "GetDisplayNamesResponse", "layer": "Outbound Port", "consumers": ["MSG", "REP", "CON"] },
+    { "id": "P-IDN.names", "module": "IDN", "method": "getDisplayNames", "request": "GetDisplayNamesRequest", "response": "GetDisplayNamesResponse", "layer": "Outbound Port", "consumers": ["MSG", "REP", "CON", "INV"] },
 
     { "id": "VER-1", "module": "VER", "method": "decideApplication", "request": "DecideApplicationRequest", "response": "DecideApplicationResponse", "layer": "Inbound Port", "consumers": [] },
     { "id": "VER-2", "module": "VER", "method": "submitApplication", "request": "SubmitApplicationRequest", "response": "SubmitApplicationResponse", "layer": "Inbound Port", "consumers": [] },
@@ -89,6 +89,7 @@
     { "id": "P-INV.units", "module": "INV", "method": "getInventoryUnitIds", "request": "GetInventoryUnitIdsRequest", "response": "GetInventoryUnitIdsResponse", "layer": "Outbound Port", "consumers": ["ORD"] },
     { "id": "P-INV.availability", "module": "INV", "method": "getAvailabilitySummary", "request": "GetAvailabilitySummaryRequest", "response": "GetAvailabilitySummaryResponse", "layer": "Outbound Port", "consumers": ["COL"] },
     { "id": "P-INV.refs", "module": "INV", "method": "resolveItemRefs", "request": "ItemRefsRequest", "response": "ItemRefsResponse", "layer": "Outbound Port", "consumers": ["TRD"] },
+    { "id": "P-INV.names", "module": "INV", "method": "getPartyNames", "request": "PartyNamesRequest", "response": "PartyNamesResponse", "layer": "Outbound Port", "consumers": ["TRD"] },
 
     { "id": "MSG-2", "module": "CON", "method": "generateContactMessage", "request": "GenerateContactMessageRequest", "response": "GenerateContactMessageResponse", "layer": "Inbound Port", "consumers": ["TRD"] },
 

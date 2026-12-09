@@ -28,6 +28,7 @@ function setup(o: { calls?: Calls; handoffFails?: boolean; closedToTrade?: boole
     },
     releaseReservation: async (_tx, { reservationRef }) => { calls.released.push(reservationRef); return { releasedUnits: 1 }; },
     resolveItemRefs: async ({ refs }) => ({ resolved: refs.filter((r) => r !== id('ghost')).map((ref) => ({ ref, kind: 'card' as const })), missing: refs.filter((r) => r === id('ghost')) }),
+    getPartyNames: async ({ userIds }) => ({ names: userIds.map((userId) => ({ userId, displayName: userId === id('valentina') ? 'Valentina' : 'Julián', memberSince: T0 })) }),
     generateContactMessage: async (input) => {
       calls.handoffs.push(input);
       if (o.handoffFails) throw new DomainError('ListingNotFound', [{ rule: 'FR-MSG-1', inputs: {} }]);

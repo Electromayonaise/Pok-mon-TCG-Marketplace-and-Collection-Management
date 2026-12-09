@@ -1872,6 +1872,7 @@ The core operations bind 58 FRs. The 38 below get a compact contract each (decis
 | P-INV.units | `listings.getInventoryUnitIds(listingId)` → orders (expiry pre-step) | a `CuidId` | the unit ids of the listing or bundle; `[]` for unknown | AD-ORD-2 rule 7 | `[P-INV.units.h]` a 3-component bundle gives 3 ids |
 | P-INV.availability | `listings.getAvailabilitySummary(ids ≤ 500, area?)` → collections (wishlist) | 1–500 distinct ids; DSC-3 for `area` | one element per id, in input order; purchasable business listings or contactable individual ones; `{ lowestPriceCop: null, availableCount: 0 }` when none (Solu-1 contract) | AD-INV-1 rule 2, AD-12 | `[P-INV.availability.h]` a `Pending` business's listing is not counted |
 | P-INV.refs | `listings.resolveItemRefs(refs ≤ 500)` → trading | 1–500 refs | delegates to P-CAT.refs, so `trading` never imports `catalog` | AD-1 (OQ-6, AD-TRD-3 rule 5) | `[P-INV.refs.h]` the answer equals P-CAT.refs on the same input |
+| P-INV.names | `listings.getPartyNames(userIds)` → trading | the offer's two parties | delegates to P-IDN.names; an unknown account is left out, so `trading` never imports `identity` (QA 2026-12, BL-64) | AD-1 (R-15) | `[P-INV.names.h]` the answer equals P-IDN.names on the same input |
 
 ### Read models found by the UI-state check (§15.12)
 

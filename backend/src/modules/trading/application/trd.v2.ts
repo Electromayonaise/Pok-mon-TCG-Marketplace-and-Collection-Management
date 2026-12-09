@@ -120,13 +120,26 @@ export class TrdServiceV2 implements TrdV2UseCases {
     });
   }
 
-  /** The offer and its rounds, status derived at `at` (S-FR-TRD-3, AD-TRD-1 rules 4–5). */
-  private view(offer: OfferRow, rounds: RoundRow[], at: Date): OfferViewDTO {
+  /**
+   * The offer and its rounds, status derived at `at` (S-FR-TRD-3, AD-TRD-1 rules 4–5), for `actorId`'s side, with both
+   * parties' names and, once accepted, the completion facts (QA 2026-12, BL-64).
+   */
+  private view(offer: OfferRow, rounds: RoundRow[], at: Date, actorId: CuidId, names: ReadonlyMap<CuidId, string>): OfferViewDTO {
     const status = deriveOfferStatus(offer, at);
+    const viewerRole = roleOf(offer, actorId);
+    if (viewerRole === null) throw new UnexpectedError(`Unexpected: offer ${offer.id} read by a non-party`);
+    const completion = offer.status === 'Accepted' || offer.proposerConfirmedAt !== null || offer.sellerConfirmedAt !== null
+      ? {
+        proposerConfirmedAt: offer.proposerConfirmedAt?.toISOString() ?? null,
+        sellerConfirmedAt: offer.sellerConfirmedAt?.toISOString() ?? null,
+        completed: offer.proposerConfirmedAt !== null && offer.sellerConfirmedAt !== null,
+      }
+      : null;
     return {
       offerId: offer.id, listingId: offer.listingId, status, turn: offer.turn, version: offer.version, roundCount: offer.roundCount,
       expiresAt: offer.expiresAt.toISOString(),
       rounds: rounds.map((r) => ({ round: r.round, actor: r.actor, action: r.action, terms: r.terms, at: r.createdAt.toISOString() })),
+      viewerRole, proposerName: names.get(offer.proposerId) ?? null, sellerName: names.get(offer.sellerId) ?? null, completion,
       decision: explained('allowed', 'TradeOfferShown', [{ rule: 'FR-TRD-3', inputs: { status, turn: offer.turn, round: offer.roundCount } }], at.toISOString()),
     };
   }
@@ -184,12 +197,19 @@ export class TrdServiceV2 implements TrdV2UseCases {
     });
   }
 
+  /** Both parties' public names for a page of offers, in one call through listings (P-INV.names, AD-1). */
+  private async partyNames(offers: OfferRow[]): Promise<Map<CuidId, string>> {
+    if (offers.length === 0) return new Map();
+    const { names } = await this.deps.listings.getPartyNames({ userIds: [...new Set(offers.flatMap((o) => [o.proposerId, o.sellerId]))] });
+    return new Map(names.map((n) => [n.userId, n.displayName]));
+  }
+
   /** S-FR-TRD-3.get: the offer and every round for a party; zero writes. */
   async getOffer(input: GetOfferRequest): Promise<GetOfferResponse> {
     const at = this.deps.clock.now();
     return this.reading(async (tx) => {
       const { offer } = await this.visibleOffer(tx, input.offerId, input.actorId, false);
-      return this.view(offer, await this.deps.repo.readRounds(tx, [offer.id]), at);
+      return this.view(offer, await this.deps.repo.readRounds(tx, [offer.id]), at, input.actorId, await this.partyNames([offer]));
     });
   }
 
@@ -202,9 +222,10 @@ export class TrdServiceV2 implements TrdV2UseCases {
       const rows = await this.deps.repo.listOffers(tx, { actorId: input.actorId, side: input.side, status: input.status ?? null, after, limit: OFFERS_PAGE + 1, now: at.toISOString() });
       const page = rows.slice(0, OFFERS_PAGE);
       const rounds = await this.deps.repo.readRounds(tx, page.map((o) => o.id));
+      const names = await this.partyNames(page);
       const last = page.at(-1);
       return {
-        offers: page.map((o) => this.view(o, rounds.filter((r) => r.offerId === o.id), at)),
+        offers: page.map((o) => this.view(o, rounds.filter((r) => r.offerId === o.id), at, input.actorId, names)),
         nextCursor: rows.length > OFFERS_PAGE && last ? encodeOfferCursor(last.createdAt.toISOString(), last.id) : null,
       };
     });

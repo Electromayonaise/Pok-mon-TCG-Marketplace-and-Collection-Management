@@ -37,7 +37,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | P1 risks PASS | 100 % | 7 / 7 | MET |
 | P2 risks PASS | 100 % | 1 / 1 | MET |
 | §14 AD rows PASS | 100 % | 62 / 62 | MET |
-| Test ids enforced green | 100 % | 433 / 433 | MET |
+| Test ids enforced green | 100 % | 434 / 434 | MET |
 | Unmapped requirements (no test or no story; a waived NFR maps to its waiver) | 0 | 0 | MET |
 | Static checks (ids defined, risks registered, statuses known) | 0 problems | 0 | MET |
 
@@ -73,9 +73,9 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | NFRs with an evidence row (nfr-evidence.md) | 56 / 56 |
 | NFRs with a test | 55 / 56 |
 | NFR evidence status (an NFR with two statuses counts under each) | Green — ATDD: 37; Green — gate: 9; Green — benchmark: 17; Deferred — launch: 3 |
-| Contract clauses | 115 |
-| Test ids (Vitest) / enforced green / red | 433 / 433 / 0 |
-| `solu2-atdd`: files / `it` blocks | 27 / 386 |
+| Contract clauses | 116 |
+| Test ids (Vitest) / enforced green / red | 434 / 434 / 0 |
+| `solu2-atdd`: files / `it` blocks | 27 / 387 |
 | `solu2-nfr`: files / `it` blocks | 15 / 30 |
 | `solu2-fitness`: files / `it` blocks | 2 / 13 |
 | Playwright journeys: specs / tests | 4 / 6 |
@@ -462,6 +462,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | P-INV.units | port | — | AD-ORD-2 | 1 | green 1/1 |
 | P-INV.availability | port | — | AD-INV-1, AD-12 | 1 | green 1/1 |
 | P-INV.refs | port | — | AD-1, AD-TRD-3 | 1 | green 1/1 |
+| P-INV.names | port | — | AD-1 | 1 | green 1/1 |
 | S-FR-VER-8.list | read model / mirror | FR-VER-8 | AD-VER-1 | 1 | green 1/1 |
 | S-FR-VER-5.audit | read model / mirror | FR-VER-5 | AD-VER-2, AD-13 | 1 | green 1/1 |
 | CAT-1.runs | read model / mirror | FR-CAT-3 | AD-CAT-1 | 1 | green 1/1 |

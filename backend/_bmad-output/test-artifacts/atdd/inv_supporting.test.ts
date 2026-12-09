@@ -26,6 +26,7 @@ function setup(o: { eligibility?: Eligibility; verification?: 'Approved' | 'Pend
     getSellerVerification: async () => ({ status: o.verification ?? 'Approved' }),
     // The batch form of the same fact (AD-INV-3 rule 2): P-INV.availability reads it once per page (Story 11.5).
     getSellerKinds: async ({ userIds }) => ({ sellers: userIds.map((userId) => ({ userId, sellerKind: 'business' as const, verified: (o.verification ?? 'Approved') === 'Approved', displayName: 'Vendedor', memberSince: '2026-01-15T00:00:00.000Z' })) }),
+    getDisplayNames: async ({ userIds }) => ({ names: userIds.filter((u) => u !== id('ghost')).map((userId) => ({ userId, displayName: userId === id('julian') ? 'Julián' : 'Valentina', memberSince: '2026-01-15T00:00:00.000Z' })) }),
   });
   return new InvServiceV2({ ...wiring(db), catalog, identity });
 }
@@ -215,5 +216,10 @@ describe('Offered ports — listings (contracts.md §15.11)', () => {
   it('[P-INV.refs.h] listings resolves item refs by delegating to catalog, so trading never imports catalog', async () => {
     const result = await setup().resolveItemRefs({ refs: [id('char'), id('ghost')] });
     expect(result).toEqual({ resolved: [{ ref: id('char'), kind: 'card' }], missing: [id('ghost')] });
+  });
+
+  it('[P-INV.names.h] (QA 2026-12, BL-64) listings names the parties of a trade by delegating to identity, so trading never imports identity; an unknown account is left out', async () => {
+    const result = await setup().getPartyNames({ userIds: [id('julian'), id('ghost')] });
+    expect(result).toEqual({ names: [{ userId: id('julian'), displayName: 'Julián', memberSince: '2026-01-15T00:00:00.000Z' }] });
   });
 });

@@ -151,6 +151,21 @@ describe('TrdServiceV2.cancelTrade, confirmCompletion and expireDueOffers (TRD-3
     expect((await rows<{ quantity: number }>(db, 'InventoryUnit'))[0]?.quantity).toBe(1);
   });
 
+  it('reads name both parties, say which side the reader is on, and show the completion once both confirm (QA 2026-12, BL-64)', async () => {
+    await scene();
+    const { offerId } = await make();
+    const trd = trading();
+    const open = await trd.getOffer({ offerId, actorId: id('julian') });
+    expect(open).toMatchObject({ viewerRole: 'proposer', proposerName: id('julian'), sellerName: `Vendedor ${id('valentina').slice(0, 6)}`, completion: null });
+    await trd.acceptOffer({ offerId, expectedVersion: 0, sellerId: id('valentina') });
+    await trd.confirmCompletion({ offerId, actorId: id('julian') });
+    const half = await trd.getOffer({ offerId, actorId: id('valentina') });
+    expect(half).toMatchObject({ viewerRole: 'seller', status: 'Accepted', completion: { proposerConfirmedAt: expect.any(String), sellerConfirmedAt: null, completed: false } });
+    await trd.confirmCompletion({ offerId, actorId: id('valentina') });
+    const { offers } = await trd.listMyOffers({ actorId: id('valentina'), side: 'received', cursor: null });
+    expect(offers[0]).toMatchObject({ viewerRole: 'seller', completion: { completed: true }, proposerName: id('julian') });
+  });
+
   it('the expiry job materializes each seller\'s due offers under its lock, with a system audit row each, and leaves live ones Open', async () => {
     await scene();
     await individualSeller(db, id('andrea'));

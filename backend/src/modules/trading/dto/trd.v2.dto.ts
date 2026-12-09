@@ -56,8 +56,17 @@ export interface OfferViewDTO {
   roundCount: number;
   expiresAt: IsoInstant;
   rounds: OfferRoundDTO[];
+  /** The reader's side, so the page says «Tú das» and «{nombre} da» the right way round (QA 2026-12, BL-64). */
+  viewerRole: OfferRole;
+  /** Each party's public name, or null when identity no longer knows the account (QA 2026-12, BL-64). */
+  proposerName: string | null;
+  sellerName: string | null;
+  /** On an accepted trade, each side's confirmation and whether both confirmed; null before acceptance (AD-TRD-3, QA 2026-12, BL-64). */
+  completion: OfferCompletionDTO | null;
   decision: ExplanationDTO;
 }
+/** `completed` is derived from both instants and never stored (AD-TRD-3 rule 2). */
+export interface OfferCompletionDTO { proposerConfirmedAt: IsoInstant | null; sellerConfirmedAt: IsoInstant | null; completed: boolean }
 export interface GetOfferRequest { offerId: CuidId; actorId: CuidId }
 export type GetOfferResponse = OfferViewDTO;
 export interface GetHandoffRequest { offerId: CuidId; actorId: CuidId }

@@ -331,6 +331,7 @@ export function compose({
       reserveForTrade: (tx, input) => inv.reserveForTrade(tx, input),
       releaseReservation: (tx, input) => inv.releaseReservation(tx, input),
       resolveItemRefs: (input) => inv.resolveItemRefs(input),
+      getPartyNames: (input) => inv.getPartyNames(input),
       generateContactMessage: (input) => contact.generateContactMessage(input),
     },
   });

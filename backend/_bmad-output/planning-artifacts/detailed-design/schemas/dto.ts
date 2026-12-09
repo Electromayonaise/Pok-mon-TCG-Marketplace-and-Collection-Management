@@ -168,6 +168,8 @@ export type { GetInventoryUnitIdsRequest, GetInventoryUnitIdsResponse } from '..
 export type { GetAvailabilitySummaryRequest, GetAvailabilitySummaryResponse } from '../../../../src/modules/listings/index.js';
 // P-INV.refs resolveItemRefs
 export type { ItemRefsRequest, ItemRefsResponse } from '../../../../src/modules/listings/index.js';
+// P-INV.names getPartyNames
+export type { PartyNamesRequest, PartyNamesResponse } from '../../../../src/modules/listings/index.js';
 
 // ===== CON (listings) — contracts.md §9 (MSG-2)
 // MSG-2 generateContactMessage

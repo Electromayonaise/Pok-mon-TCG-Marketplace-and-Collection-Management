@@ -27,7 +27,7 @@ Each module epic holds 3–6 stories. One is a dedicated **MEC** story, which ow
 
 Event subscribers never depend on their publisher's story. Payloads are shared-kernel types (AD-9), and each subscriber's tests deliver the event directly. The one subscriber whose publisher comes later, `listings`' commission projection (Story 5.5 ← Epic 8), is fail-closed until events arrive (AD-INV-3 rule 3).
 
-**Totals:** 13 epics and 72 stories. They bind 154 registry operations and 433 test ids, each to exactly one story, and trace 96/96 PRD FRs.
+**Totals:** 13 epics and 72 stories. They bind 155 registry operations and 434 test ids, each to exactly one story, and trace 96/96 PRD FRs.
 
 ### Story format
 
@@ -822,17 +822,17 @@ Let sellers list from one stock pool per (seller, item, condition). Reserve that
 
 - **Kind:** Supporting
 - **Description:** As Valentina, I want to bundle cards, restock, edit and see my listings' availability, so that every listing on a shared unit shows the true count.
-- **Contracts:** `S-FR-INV-2` createBundle, `S-FR-INV-10.get` getListing, `S-FR-INV-10.mine` listMyListings, `S-FR-INV-9.update` updateListing, `S-FR-INV-9.restock` restockListing, `S-FR-INV-9.active` setListingActive, `P-INV.trade` reserveForTrade, `P-INV.tradeability` getTradeability, `P-INV.availability` getAvailabilitySummary, `P-INV.refs` resolveItemRefs · **Also proves:** `S-FR-INV-4` (§15 clause)
+- **Contracts:** `S-FR-INV-2` createBundle, `S-FR-INV-10.get` getListing, `S-FR-INV-10.mine` listMyListings, `S-FR-INV-9.update` updateListing, `S-FR-INV-9.restock` restockListing, `S-FR-INV-9.active` setListingActive, `P-INV.trade` reserveForTrade, `P-INV.tradeability` getTradeability, `P-INV.availability` getAvailabilitySummary, `P-INV.refs` resolveItemRefs, `P-INV.names` getPartyNames · **Also proves:** `S-FR-INV-4` (§15 clause)
 - **Depends on:** Story 5.2
 - **Traceability:** FR-INV-2, FR-INV-4, FR-INV-9, FR-INV-10 · UI 4.1, 4.2, 4.3 (dev), 6.1, 8.1, 12.1
 - **Binding invariants:** also cited by its clauses: AD-1, AD-4, AD-6, AD-12, AD-INV-1, AD-INV-2, AD-SYS-4, AD-SYS-5, AD-TRD-3
-- **Files:** `src/modules/listings/application/inv.v2.ts` (`InvServiceV2.createBundle`, `InvServiceV2.getListing`, `InvServiceV2.listMyListings`, `InvServiceV2.updateListing`, `InvServiceV2.restockListing`, `InvServiceV2.setListingActive`, `InvServiceV2.reserveForTrade`, `InvServiceV2.getTradeability`, `InvServiceV2.getAvailabilitySummary`, `InvServiceV2.resolveItemRefs`), `src/modules/listings/ports/inv.v2.ts` (`InvRepository`), `src/modules/listings/domain/inv.ts`, `src/modules/listings/infra/pg.ts`
-- **Schema/DTO:** tables `"BundleComponent"`, `"InventoryUnit"`, `"Listing"`; DTOs `CreateBundleRequest` → `CreateBundleResponse`, `GetListingRequest` → `GetListingResponse`, `ListMyListingsRequest` → `ListMyListingsResponse`, `UpdateListingRequest` → `ListingChangeResponse`, `RestockListingRequest` → `ListingChangeResponse`, `SetListingActiveRequest` → `ListingChangeResponse`, `ReserveForTradeRequest` → `ReserveForTradeResponse`, `GetTradeabilityRequest` → `GetTradeabilityResponse`, `GetAvailabilitySummaryRequest` → `GetAvailabilitySummaryResponse`, `ItemRefsRequest` → `ItemRefsResponse`
-- **ATDD path:** `_bmad-output/test-artifacts/atdd/inv_supporting.test.ts` › `[S-FR-INV-2.h]`, `[S-FR-INV-2.f]`, `[S-FR-INV-4.h]`, `[S-FR-INV-4.f]`, `[S-FR-INV-9.h]`, `[S-FR-INV-9.f]`, `[S-FR-INV-10.h]`, `[S-FR-INV-10.f]`, `[P-INV.trade.h]`, `[P-INV.tradeability.h]`, `[P-INV.availability.h]`, `[P-INV.refs.h]`
+- **Files:** `src/modules/listings/application/inv.v2.ts` (`InvServiceV2.createBundle`, `InvServiceV2.getListing`, `InvServiceV2.listMyListings`, `InvServiceV2.updateListing`, `InvServiceV2.restockListing`, `InvServiceV2.setListingActive`, `InvServiceV2.reserveForTrade`, `InvServiceV2.getTradeability`, `InvServiceV2.getAvailabilitySummary`, `InvServiceV2.resolveItemRefs`, `InvServiceV2.getPartyNames`), `src/modules/listings/ports/inv.v2.ts` (`InvRepository`), `src/modules/listings/domain/inv.ts`, `src/modules/listings/infra/pg.ts`
+- **Schema/DTO:** tables `"BundleComponent"`, `"InventoryUnit"`, `"Listing"`; DTOs `CreateBundleRequest` → `CreateBundleResponse`, `GetListingRequest` → `GetListingResponse`, `ListMyListingsRequest` → `ListMyListingsResponse`, `UpdateListingRequest` → `ListingChangeResponse`, `RestockListingRequest` → `ListingChangeResponse`, `SetListingActiveRequest` → `ListingChangeResponse`, `ReserveForTradeRequest` → `ReserveForTradeResponse`, `GetTradeabilityRequest` → `GetTradeabilityResponse`, `GetAvailabilitySummaryRequest` → `GetAvailabilitySummaryResponse`, `ItemRefsRequest` → `ItemRefsResponse`, `PartyNamesRequest` → `PartyNamesResponse`
+- **ATDD path:** `_bmad-output/test-artifacts/atdd/inv_supporting.test.ts` › `[S-FR-INV-2.h]`, `[S-FR-INV-2.f]`, `[S-FR-INV-4.h]`, `[S-FR-INV-4.f]`, `[S-FR-INV-9.h]`, `[S-FR-INV-9.f]`, `[S-FR-INV-10.h]`, `[S-FR-INV-10.f]`, `[P-INV.trade.h]`, `[P-INV.tradeability.h]`, `[P-INV.availability.h]`, `[P-INV.refs.h]`, `[P-INV.names.h]`
 - **Gherkin:**
   - **Scenario (happy) — Given:** two listings share one unit of 3, and a 2-card bundle uses it. **When:** Valentina restocks +2. **Then:** availability rises by 2 on every listing of the unit; the bundle shows its scarcest component; a sale through one listing lowers both.
   - **Scenario (failure) — Given:** a bundle includes a sealed product, another seller restocks her listing, and a non-owner reads her hidden listing. **When:** the commands run. **Then:** `SealedProductInBundle` (409) and `ListingNotOwnedByCaller` (403) with zero writes, and a body identical to an unknown id.
-- **DoD:** the shared DoD, plus: the 12 bound tests pass, and `npm run gate:atdd-red:solu2` stays green with this story `done` in `sprint-status.yaml`.
+- **DoD:** the shared DoD, plus: the 13 bound tests pass, and `npm run gate:atdd-red:solu2` stays green with this story `done` in `sprint-status.yaml`.
 
 ## Epic 6: Marketplace browse and location discovery (DSC)
 

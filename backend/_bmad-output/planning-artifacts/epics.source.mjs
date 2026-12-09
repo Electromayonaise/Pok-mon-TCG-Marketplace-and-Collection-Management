@@ -309,8 +309,8 @@ export default {
         {
           title: 'Manage my listings, bundles and stock', kind: 'Supporting',
           as: 'As Valentina, I want to bundle cards, restock, edit and see my listings\' availability, so that every listing on a shared unit shows the true count.',
-          ops: ['S-FR-INV-2', 'S-FR-INV-10.get', 'S-FR-INV-10.mine', 'S-FR-INV-9.update', 'S-FR-INV-9.restock', 'S-FR-INV-9.active', 'P-INV.trade', 'P-INV.tradeability', 'P-INV.availability', 'P-INV.refs'], contracts: ['S-FR-INV-4'],
-          tests: ['S-FR-INV-2.h', 'S-FR-INV-2.f', 'S-FR-INV-4.h', 'S-FR-INV-4.f', 'S-FR-INV-9.h', 'S-FR-INV-9.f', 'S-FR-INV-10.h', 'S-FR-INV-10.f', 'P-INV.trade.h', 'P-INV.tradeability.h', 'P-INV.availability.h', 'P-INV.refs.h'], depends: ['5.2'],
+          ops: ['S-FR-INV-2', 'S-FR-INV-10.get', 'S-FR-INV-10.mine', 'S-FR-INV-9.update', 'S-FR-INV-9.restock', 'S-FR-INV-9.active', 'P-INV.trade', 'P-INV.tradeability', 'P-INV.availability', 'P-INV.refs', 'P-INV.names'], contracts: ['S-FR-INV-4'],
+          tests: ['S-FR-INV-2.h', 'S-FR-INV-2.f', 'S-FR-INV-4.h', 'S-FR-INV-4.f', 'S-FR-INV-9.h', 'S-FR-INV-9.f', 'S-FR-INV-10.h', 'S-FR-INV-10.f', 'P-INV.trade.h', 'P-INV.tradeability.h', 'P-INV.availability.h', 'P-INV.refs.h', 'P-INV.names.h'], depends: ['5.2'],
           happy: ['two listings share one unit of 3, and a 2-card bundle uses it.', 'Valentina restocks +2.', 'availability rises by 2 on every listing of the unit; the bundle shows its scarcest component; a sale through one listing lowers both.'],
           failure: ['a bundle includes a sealed product, another seller restocks her listing, and a non-owner reads her hidden listing.', 'the commands run.', '`SealedProductInBundle` (409) and `ListingNotOwnedByCaller` (403) with zero writes, and a body identical to an unknown id.'],
         },

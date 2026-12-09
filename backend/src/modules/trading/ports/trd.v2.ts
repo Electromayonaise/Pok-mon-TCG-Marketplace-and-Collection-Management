@@ -3,7 +3,7 @@
 import type { AuditLog } from '../../../shared-kernel/audit.js';
 import type { OutboxV2 } from '../../../shared-kernel/events.js';
 import type { Clock, IdGenerator, TransactionRunner, Tx } from '../../../shared-kernel/ports.js';
-import type { GenerateContactMessageRequest, GenerateContactMessageResponse, GetTradeabilityRequest, GetTradeabilityResponse, ItemRefsRequest, ItemRefsResponse, ReleaseReservationRequest, ReleaseReservationResponse, ReserveForTradeRequest, ReserveForTradeResponse } from '../../listings/index.js';
+import type { GenerateContactMessageRequest, GenerateContactMessageResponse, GetTradeabilityRequest, GetTradeabilityResponse, ItemRefsRequest, ItemRefsResponse, PartyNamesRequest, PartyNamesResponse, ReleaseReservationRequest, ReleaseReservationResponse, ReserveForTradeRequest, ReserveForTradeResponse } from '../../listings/index.js';
 
 /** Neighbour port: `listings`, as consumed by TRD. Declared by the consumer and bound to the provider's
  * application service in the composition root, or to a fake in tests (Plan-2 §3, AD-1). */
@@ -16,6 +16,8 @@ export interface ListingsForTrd {
   getTradeability(tx: Tx, input: GetTradeabilityRequest): Promise<GetTradeabilityResponse>;
   /** P-INV.refs */
   resolveItemRefs(input: ItemRefsRequest): Promise<ItemRefsResponse>;
+  /** P-INV.names */
+  getPartyNames(input: PartyNamesRequest): Promise<PartyNamesResponse>;
   /** MSG-2 */
   generateContactMessage(input: GenerateContactMessageRequest): Promise<GenerateContactMessageResponse>;
 }

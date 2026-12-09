@@ -3,6 +3,7 @@ import type { CardCondition, Condition } from '../../../shared-kernel/types.js';
 import type { ExplanationDTO } from '../../../shared-kernel/explanation.js';
 import type { ReservationRefDTO } from './inv.dto.js';
 import type { ResolveItemRefsRequest, ResolveItemRefsResponse } from '../../catalog/index.js';
+import type { GetDisplayNamesRequest, GetDisplayNamesResponse } from '../../identity/index.js';
 
 // Solu-2 DTOs — INV, plus REP's listing moderation hosted in listings (contracts.md §5, §15).
 
@@ -230,3 +231,7 @@ export interface GetAvailabilitySummaryResponse { items: { catalogEntryId: CuidI
 // `catalog` (AD-1; OQ-6, AD-TRD-3 rule 5). Proven by fitness › [SYS-AD1].
 export type ItemRefsRequest = ResolveItemRefsRequest;
 export type ItemRefsResponse = ResolveItemRefsResponse;
+/** P-INV.names (AD-1, R-15): identity's display names under listings' name, so trading never imports identity
+ *  (QA 2026-12, BL-64: an offer names who gives what). */
+export type PartyNamesRequest = GetDisplayNamesRequest;
+export type PartyNamesResponse = GetDisplayNamesResponse;
