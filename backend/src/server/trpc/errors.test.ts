@@ -75,6 +75,18 @@ describe('toErrorBody — request validation', () => {
     expect(body.issues).toEqual([{ field: 'la solicitud', issue: 'debe ser un objeto' }]);
   });
 
+  it('says a minimum of one as what is missing, agrees the count with its noun and writes thousands the es-CO way (BL-21)', () => {
+    const bounds = z.strictObject({ a: z.string().min(1), b: z.array(z.string()).min(1), c: z.string().max(1), d: z.array(z.string()).max(1), e: z.string().max(2000), f: z.number().max(10000) });
+    expect(toErrorBody(bounds.safeParse({ a: '', b: [], c: 'xy', d: ['x', 'y'], e: 'x'.repeat(2001), f: 10001 }).error!, now).issues).toEqual([
+      { field: 'a', issue: 'no puede quedar vacío' },
+      { field: 'b', issue: 'falta al menos uno' },
+      { field: 'c', issue: 'debe tener como máximo 1 carácter' },
+      { field: 'd', issue: 'debe tener como máximo 1 elemento' },
+      { field: 'e', issue: 'debe tener como máximo 2.000 caracteres' },
+      { field: 'f', issue: 'debe ser menor o igual a 10.000' },
+    ]);
+  });
+
   it('names the expected type of a wrong or missing value', () => {
     expect(toErrorBody(zodError({ name: 7, qty: 1.5, kind: 'card', at: T0 }), now).issues).toEqual([
       { field: 'name', issue: 'debe ser un texto' },

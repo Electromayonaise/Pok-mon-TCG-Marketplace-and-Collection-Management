@@ -87,7 +87,7 @@ const REQUEST_REFUSALS: Partial<Record<TRPCError['code'], string>> = {
 
 const EXPECTED: Record<string, string> = {
   string: 'un texto', number: 'un número', int: 'un número entero', boolean: 'verdadero o falso',
-  object: 'un objeto', array: 'una lista', null: 'vacío (null)', date: 'una fecha',
+  object: 'un objeto', array: 'una lista', null: 'vacío', date: 'una fecha',
 };
 const FORMATS: Record<string, string> = {
   datetime: 'debe ser una fecha y hora ISO 8601 en UTC', date: 'debe ser una fecha AAAA-MM-DD', email: 'debe ser un correo válido', url: 'debe ser un enlace válido',
@@ -109,7 +109,7 @@ function toIssues(i: core.$ZodIssue): ErrorIssue[] {
     case 'invalid_type':
       return [{ field, issue: EXPECTED[i.expected] ? `debe ser ${EXPECTED[i.expected]}` : 'tiene un tipo no válido' }];
     case 'too_small':
-      return [{ field, issue: bound(i.origin, 'al menos', i.inclusive ? 'mayor o igual a' : 'mayor que', i.minimum) }];
+      return [{ field, issue: i.inclusive && Number(i.minimum) === 1 && EMPTY[i.origin] ? EMPTY[i.origin] : bound(i.origin, 'al menos', i.inclusive ? 'mayor o igual a' : 'mayor que', i.minimum) }];
     case 'too_big':
       return [{ field, issue: bound(i.origin, 'como máximo', i.inclusive ? 'menor o igual a' : 'menor que', i.maximum) }];
     case 'invalid_format':
@@ -122,8 +122,14 @@ function toIssues(i: core.$ZodIssue): ErrorIssue[] {
   }
 }
 
+// QA 2026-12, BL-21: «debe tener al menos 1 elementos» read as jargon with a wrong plural. A minimum of one is said
+// as what is missing, a count agrees with its noun, and a large number has the es-CO thousands point.
+const EMPTY: Record<string, string> = { string: 'no puede quedar vacío', array: 'falta al menos uno', set: 'falta al menos uno' };
+const count = (n: number | bigint) => Number(n).toLocaleString('es-CO');
+const counted = (n: number | bigint, one: string, many: string) => `${count(n)} ${Number(n) === 1 ? one : many}`;
+
 function bound(origin: string, sizeWord: string, numberWords: string, limit: number | bigint): string {
-  if (origin === 'string') return `debe tener ${sizeWord} ${limit} caracteres`;
-  if (origin === 'array' || origin === 'set') return `debe tener ${sizeWord} ${limit} elementos`;
-  return `debe ser ${numberWords} ${limit}`;
+  if (origin === 'string') return `debe tener ${sizeWord} ${counted(limit, 'carácter', 'caracteres')}`;
+  if (origin === 'array' || origin === 'set') return `debe tener ${sizeWord} ${counted(limit, 'elemento', 'elementos')}`;
+  return `debe ser ${numberWords} ${count(limit)}`;
 }
