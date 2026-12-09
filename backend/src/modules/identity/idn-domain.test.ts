@@ -2,7 +2,7 @@
 // the re-read in `tx` can return after the conditional update changed 0 rows.
 // throttleRefusal (AD-IDN-3 rule 3; Story 2.6): which limit refuses an auth attempt, and until when.
 import { describe, expect, it } from 'vitest';
-import { AUTH_THROTTLE_LIMITS, claimRefusal, throttleRefusal } from './domain/idn.js';
+import { AUTH_THROTTLE_LIMITS, claimRefusal, normalizeMobilePhone, throttleRefusal } from './domain/idn.js';
 
 describe('claimRefusal (IDN-1 Q-fail)', () => {
   it('an individual claim on a business account is AlreadyVerifiedBusiness when the latest application is Approved', () => {
@@ -48,5 +48,23 @@ describe('throttleRefusal (AD-IDN-3 rule 3, Story 2.6)', () => {
     const checks = [{ limit: account, cutoff: '2026-10-01T14:50:00.000Z' }, { limit: ip, cutoff: '2026-10-01T14:55:00.000Z' }];
     expect(throttleRefusal(checks)).toEqual({ limit: ip, retryAt: '2026-10-01T15:10:00.000Z' });
     expect(throttleRefusal([...checks].reverse())).toEqual({ limit: ip, retryAt: '2026-10-01T15:10:00.000Z' });
+  });
+});
+
+describe('normalizeMobilePhone (BL-59, decision log Impl-2 #77)', () => {
+  it.each([
+    ['3001234567', '+573001234567'],
+    ['300 123 4567', '+573001234567'],
+    ['(300) 123-4567', '+573001234567'],
+    ['300.123.4567', '+573001234567'],
+    ['+573001234567', '+573001234567'],
+    ['+57 300 123 4567', '+573001234567'],
+    ['57 3001234567', '+573001234567'],
+  ])('%s is %s', (raw, e164) => {
+    expect(normalizeMobilePhone(raw)).toBe(e164);
+  });
+
+  it.each(['6011234567', '300123456', '30012345678', '+1 300 123 4567', '+58 300 123 4567', '+3001234567', '573001234567 0'])('%s is not a Colombian mobile', (raw) => {
+    expect(normalizeMobilePhone(raw)).toBeNull();
   });
 });

@@ -25,10 +25,12 @@ const PaymentInstructionsInput = z.strictObject({ bankName: z.string(), accountT
 
 /** The wire input of every ingress procedure that takes one, keyed by procedure path. */
 export const INPUTS = {
-  'access.completeIndividualProfile': z.strictObject({ displayName: z.string().min(2).max(400), contactPhone: z.string().regex(new RegExp("^\\+573[0-9]{9}$")), phoneSharingConsent: z.literal(true), phoneSharingConsentVersion: z.string(), defaultMeetingPoint: z.strictObject({ lat: z.number().min(-4.23).max(13.39), lng: z.number().min(-81.73).max(-66.85), city: z.string().min(2).max(60) }) }),
+  'access.completeIndividualProfile': z.strictObject({ displayName: z.string().min(2).max(400), contactPhone: z.string().regex(new RegExp("^[+0-9\\s().-]{10,20}$")), phoneSharingConsent: z.literal(true), phoneSharingConsentVersion: z.string(), defaultMeetingPoint: z.strictObject({ lat: z.number().min(-4.23).max(13.39), lng: z.number().min(-81.73).max(-66.85), city: z.string().min(2).max(60) }) }),
+  'access.individualProfile': z.strictObject({}),
   'access.me': z.strictObject({}),
   'access.setPreferences': z.strictObject({ uiLanguage: UiLanguage, setNameLanguage: SetNameLanguage }),
   'access.traceCapabilities': z.strictObject({ targetUserId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) }),
+  'access.updateIndividualProfile': z.strictObject({ displayName: z.string().min(2).max(400), contactPhone: z.string().regex(new RegExp("^[+0-9\\s().-]{10,20}$")), phoneSharingConsent: z.literal(true), phoneSharingConsentVersion: z.string(), defaultMeetingPoint: z.strictObject({ lat: z.number().min(-4.23).max(13.39), lng: z.number().min(-81.73).max(-66.85), city: z.string().min(2).max(60) }) }),
   'admin.events.deliveries': z.strictObject({ kind: z.enum(['failed', 'stuck']), cursor: z.string().nullable() }),
   'admin.events.deliveryHealth': z.strictObject({}),
   'admin.events.replay': z.strictObject({ eventId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), subscriber: Subscriber }),
@@ -73,7 +75,7 @@ export const INPUTS = {
   'commission.requestTopUp': z.strictObject({ amountCop: z.number().int().min(20000).max(10000000), transferReference: z.string().min(4).max(40), uploadKey: z.string() }),
   'commission.topUpProofUrl': z.strictObject({ topUpRequestId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")) }),
   'discovery.cardDetail': z.strictObject({ catalogEntryId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), area: SearchArea.nullable() }),
-  'discovery.search': z.strictObject({ view: z.literal('listings'), catalogFilters: CatalogFilters.optional(), area: SearchArea.optional(), maxPriceCop: z.number().int().min(0).max(9007199254740991).optional(), condition: z.array(Condition).optional(), purchasableOnly: z.boolean().optional(), includeSoldOut: z.boolean().optional(), page: z.number().int().min(1).max(417), pageSize: z.literal(24) }),
+  'discovery.search': z.strictObject({ view: z.literal('listings'), catalogFilters: CatalogFilters.optional(), area: SearchArea.optional(), maxPriceCop: z.number().int().min(0).max(9007199254740991).optional(), condition: z.array(Condition).optional(), purchasableOnly: z.boolean().optional(), includeSoldOut: z.boolean().optional(), openToTradeOnly: z.boolean().optional(), page: z.number().int().min(1).max(417), pageSize: z.literal(24) }),
   'inventory.admin.hide': z.strictObject({ listingId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), reasonCode: ListingHideReason, note: z.string().max(500).nullable() }),
   'inventory.admin.log': z.strictObject({ cursor: z.string().nullable(), reasonCode: ListingHideReason.optional() }),
   'inventory.admin.unhide': z.strictObject({ listingId: z.string().regex(new RegExp("^[a-z][0-9a-z]{23}$")), reasonCode: ListingHideReason, note: z.string().max(500).nullable() }),
@@ -145,9 +147,11 @@ export const INPUTS = {
 /** Every non-job ingress procedure: what router.v2.ts registers, on which builder. */
 export const PROCEDURES = [
   { procedure: 'access.completeIndividualProfile', kind: 'mutation', builder: 'authed' },
+  { procedure: 'access.individualProfile', kind: 'query', builder: 'authed' },
   { procedure: 'access.me', kind: 'query', builder: 'authed' },
   { procedure: 'access.setPreferences', kind: 'mutation', builder: 'authed' },
   { procedure: 'access.traceCapabilities', kind: 'mutation', builder: 'admin' },
+  { procedure: 'access.updateIndividualProfile', kind: 'mutation', builder: 'authed' },
   { procedure: 'admin.events.deliveries', kind: 'query', builder: 'admin' },
   { procedure: 'admin.events.deliveryHealth', kind: 'query', builder: 'admin' },
   { procedure: 'admin.events.replay', kind: 'mutation', builder: 'admin' },

@@ -15,7 +15,7 @@ export function useRepSuite() {
   function setup(o: { targets?: Readonly<Record<string, Kind>>; purchases?: Record<string, OrderStatus>; targetCalls?: string[] } = {}) {
     const identity = fake<IdentityForRep>('identity', {
       getReviewTarget: async ({ userId }) => { o.targetCalls?.push(userId); const kind = o.targets?.[userId] ?? 'none'; return { kind, verified: kind !== 'none' }; },
-      getDisplayNames: async ({ userIds }) => ({ names: userIds.map((u) => ({ userId: u, displayName: `Usuario ${u.slice(0, 4)}` })) }),
+      getDisplayNames: async ({ userIds }) => ({ names: userIds.map((u) => ({ userId: u, displayName: `Usuario ${u.slice(0, 4)}`, memberSince: '2026-01-15T00:00:00.000Z' })) }),
     });
     const orders = fake<OrdersForRep>('orders', {
       hasClosedPurchase: async ({ buyerId, businessId }) => { const s = o.purchases?.[`${buyerId}>${businessId}`] ?? null; return { closed: s === 'Closed', latestState: s }; },

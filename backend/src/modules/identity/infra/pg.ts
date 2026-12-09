@@ -7,7 +7,7 @@ import type { Sql, Tx } from '../../../shared-kernel/ports.js';
 import type { CuidId, IsoInstant } from '../../../shared-kernel/types.js';
 import type { ApplicationStatus, AuthThrottleScope, CapabilityFacts, SellerTrack } from '../domain/idn.js';
 import type { AccessLogKey, LatestApplicationSnapshot, QueueKey, RejectionPolicy } from '../domain/ver.js';
-import type { UserPreferences } from '../dto/idn.v2.dto.js';
+import type { IndividualProfileView, UserPreferences } from '../dto/idn.v2.dto.js';
 import type { PaymentInstructionsDTO } from '../dto/ver.dto.js';
 import type { IUserRepository } from '../ports/idn.js';
 import type { IdnRepository, IndividualProfileRow } from '../ports/idn.v2.js';
@@ -96,6 +96,37 @@ export class PgIdnRepository implements IdnRepository {
     );
   }
 
+  async readIndividualProfile(tx: Tx, userId: CuidId): Promise<IndividualProfileView | null> {
+    const { rows } = await tx.query<{ displayName: string; contactPhoneE164: string; phoneSharingConsentVersion: string; lat: number; lng: number; city: string; completedAt: Date; updatedAt: Date }>(
+      `SELECT "displayName", "contactPhoneE164", "phoneSharingConsentVersion", "meetingLat" AS lat, "meetingLng" AS lng, "meetingCity" AS city,
+              "completedAt", "updatedAt"
+         FROM "IndividualSellerProfile" WHERE "userId" = $1`,
+      [userId],
+    );
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      displayName: r.displayName,
+      contactPhoneE164: r.contactPhoneE164,
+      phoneSharingConsentVersion: r.phoneSharingConsentVersion,
+      defaultMeetingPoint: { lat: r.lat, lng: r.lng, city: r.city },
+      completedAt: r.completedAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    };
+  }
+
+  async updateIndividualProfile(tx: Tx, row: Omit<IndividualProfileRow, 'completedAt'>, now: IsoInstant): Promise<0 | 1> {
+    const { rowCount } = await tx.query(
+      `UPDATE "IndividualSellerProfile"
+          SET "displayName" = $2, "contactPhoneE164" = $3, "phoneSharingConsentAt" = $4, "phoneSharingConsentVersion" = $5,
+              "meetingLat" = $6, "meetingLng" = $7, "meetingCity" = $8, "updatedAt" = $9
+        WHERE "userId" = $1`,
+      [row.userId, row.displayName, row.contactPhoneE164, row.phoneSharingConsentAt, row.phoneSharingConsentVersion,
+        row.meetingLat, row.meetingLng, row.meetingCity, now],
+    );
+    return rowCount === 1 ? 1 : 0;
+  }
+
   async readCapabilityFacts(tx: Tx, userId: CuidId): Promise<CapabilityFacts | null> {
     return (await this.readCapabilityFactsMany(tx, [userId])).get(userId) ?? null;
   }
@@ -150,14 +181,14 @@ export class PgIdnRepository implements IdnRepository {
     return rows[0] ?? null;
   }
 
-  async readDisplayNames(tx: Tx, userIds: readonly CuidId[]): Promise<Map<CuidId, string>> {
-    const { rows } = await tx.query<{ id: CuidId; displayName: string }>(
-      `SELECT u.id, COALESCE(p."displayName", u.name) AS "displayName"
+  async readDisplayNames(tx: Tx, userIds: readonly CuidId[]): Promise<Map<CuidId, { displayName: string; memberSince: IsoInstant }>> {
+    const { rows } = await tx.query<{ id: CuidId; displayName: string; createdAt: Date }>(
+      `SELECT u.id, COALESCE(p."displayName", u.name) AS "displayName", u."createdAt"
          FROM "User" u LEFT JOIN "IndividualSellerProfile" p ON p."userId" = u.id
         WHERE u.id = ANY($1)`,
       [userIds],
     );
-    return new Map(rows.map((r) => [r.id, r.displayName]));
+    return new Map(rows.map((r) => [r.id, { displayName: r.displayName, memberSince: r.createdAt.toISOString() }]));
   }
 
   async readPreferences(tx: Tx, userId: CuidId): Promise<UserPreferences | null> {

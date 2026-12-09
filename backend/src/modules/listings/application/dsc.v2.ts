@@ -89,9 +89,12 @@ export class DscServiceV2 implements DscV2UseCases {
         sellerKindAtCreation: r.sellerKindAtCreation, verification: verified ? 'Approved' : 'none', pausedAt: r.paused ? new Date(0) : null,
         hiddenAt: null, withdrawnAt: null, deactivatedAt: null, availability: r.availability, projection: r.projection,
       });
+      // Paused as the availability port reads it: a business listing whose seller or projection is paused (BL-58).
+      const paused = r.sellerKindAtCreation === 'business' && (r.paused || r.projection !== 'funded');
       return {
         listingId: r.listingId, catalogEntryIds: r.catalogEntryIds, priceCop: r.priceCop, distanceKm: r.distanceKm,
         sellerKind, verified, pickupAvailable: sellerKind === 'individual', purchasable: state === 'purchasable',
+        sellerName: seller?.displayName ?? null, sellerSince: seller?.memberSince ?? null, openToTrade: r.openToTrade, paused,
         explanation: explained('ranked', 'ListingRanked', [{ rule: 'FR-DSC-5', inputs: { distanceKm: r.distanceKm, priceCop: r.priceCop, rankKey: r.rank } }], now),
       };
     });
@@ -112,7 +115,7 @@ export class DscServiceV2 implements DscV2UseCases {
     const now = this.deps.clock.now().toISOString();
     const query: ListingQuery = {
       entryIds, area: input.area ?? null, maxPriceCop: input.maxPriceCop ?? null, conditions: input.condition?.length ? input.condition : null,
-      purchasableOnly: input.purchasableOnly ?? false, includeSoldOut: input.includeSoldOut ?? false, limit: PAGE_SIZE, offset: (input.page - 1) * PAGE_SIZE, withMinPrice: false,
+      purchasableOnly: input.purchasableOnly ?? false, includeSoldOut: input.includeSoldOut ?? false, openToTradeOnly: input.openToTradeOnly ?? false, limit: PAGE_SIZE, offset: (input.page - 1) * PAGE_SIZE, withMinPrice: false,
     };
     const { rows, unusableLocation } = await this.reading((tx) => this.deps.repo.searchListings(tx, query));
     const ranked = rows.length === 0 ? [] : await this.rows(rows, now);
@@ -140,7 +143,7 @@ export class DscServiceV2 implements DscV2UseCases {
     if (input.area !== null) checkSearchArea(input.area);
     const now = this.deps.clock.now().toISOString();
     const query: ListingQuery = {
-      entryIds: [input.catalogEntryId], area: input.area, maxPriceCop: null, conditions: null, purchasableOnly: false, includeSoldOut: false, limit: CARD_LISTINGS, offset: 0, withMinPrice: true,
+      entryIds: [input.catalogEntryId], area: input.area, maxPriceCop: null, conditions: null, purchasableOnly: false, includeSoldOut: false, openToTradeOnly: false, limit: CARD_LISTINGS, offset: 0, withMinPrice: true,
     };
     const { rows, unusableLocation, minPriceCop } = await this.reading((tx) => this.deps.repo.searchListings(tx, query));
     const [{ items }, listings] = await Promise.all([
@@ -151,7 +154,8 @@ export class DscServiceV2 implements DscV2UseCases {
     if (provenance === undefined) throw new UnexpectedError(`listings.getCardDetail: catalog returned no provenance for ${input.catalogEntryId}`);
     // AD-DSC-2 rule 4: the lowest price over every active, available listing in the area, not only the
     // first CARD_LISTINGS. Missing data is not an error (Q-fail): no listing reads as a null price.
-    return { entry, provenance, listingPriceCop: minPriceCop, hasActiveListings: listings.length > 0, listings, excluded: { unusableLocation } };
+    // A paused listing is listed but neither active nor the lowest price (QA 2026-12, DSC-05, BL-58).
+    return { entry, provenance, listingPriceCop: minPriceCop, hasActiveListings: listings.some((l) => !l.paused), listings, excluded: { unusableLocation } };
   }
 
   /** DSC-3: no read, no write, no clock (Q2, Q3). */

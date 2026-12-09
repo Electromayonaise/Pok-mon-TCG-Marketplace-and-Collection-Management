@@ -18,7 +18,7 @@ export interface IdnV2Deps {
 import type { Tx } from '../../../shared-kernel/ports.js';
 import type { CuidId, IsoInstant } from '../../../shared-kernel/types.js';
 import type { ApplicationStatus, AuthThrottleScope, CapabilityFacts, SellerTrack } from '../domain/idn.js';
-import type { UserPreferences } from '../dto/idn.v2.dto.js';
+import type { IndividualProfileView, UserPreferences } from '../dto/idn.v2.dto.js';
 
 /** One `"IndividualSellerProfile"` row as IDN-1.ingress inserts it; `contactPhoneE164` is regulated. */
 export interface IndividualProfileRow {
@@ -45,6 +45,10 @@ export interface IdnRepository {
   readTrackAndLatestStatus(tx: Tx, userId: CuidId): Promise<{ sellerTrack: SellerTrack | null; latestApplicationStatus: ApplicationStatus | null }>;
   /** IDN-1.ingress: the profile row, in the transaction that claimed the track. */
   insertIndividualProfile(tx: Tx, row: IndividualProfileRow, now: IsoInstant): Promise<void>;
+  /** IDN-1.profile (decision log Impl-2 #77): the caller's own profile, phone included, or null with none. */
+  readIndividualProfile(tx: Tx, userId: CuidId): Promise<IndividualProfileView | null>;
+  /** IDN-1.edit: every editable column and the consent instant in one update; 0 with no profile row. */
+  updateIndividualProfile(tx: Tx, row: Omit<IndividualProfileRow, 'completedAt'>, now: IsoInstant): Promise<0 | 1>;
   /** AD-IDN-1 rule 1: one statement for the user's flags, latest application and profile presence; `null` when no `"User"` row. */
   readCapabilityFacts(tx: Tx, userId: CuidId): Promise<CapabilityFacts | null>;
   /** AD-IDN-1 rule 1 for a list: the same statement over every id; ids with no `"User"` row are absent. */
@@ -56,7 +60,7 @@ export interface IdnRepository {
   /** IDN-2 (Story 6.2): the individual profile's meeting point, or null with no profile. */
   readMeetingPoint(tx: Tx, userId: CuidId): Promise<{ lat: number; lng: number } | null>;
   /** P-IDN.names: the profile's display name, else `"User".name`, per known id; never the email or the phone. */
-  readDisplayNames(tx: Tx, userIds: readonly CuidId[]): Promise<Map<CuidId, string>>;
+  readDisplayNames(tx: Tx, userIds: readonly CuidId[]): Promise<Map<CuidId, { displayName: string; memberSince: IsoInstant }>>;
   /** AD-IDN-3 rule 3: `"createdAt"` of the limit-th newest `"AuthThrottleEvent"` on `key` in `(since, until]`, or null. */
   readThrottleCutoff(tx: Tx, q: { scope: AuthThrottleScope; key: string; since: IsoInstant; until: IsoInstant; limit: number }): Promise<IsoInstant | null>;
   /** S-FR-IDN-7 Q (Story 2.6): one throttle row; `key` is an account id or a 64-hex `ipHmac` (the CHECK refuses anything else). */

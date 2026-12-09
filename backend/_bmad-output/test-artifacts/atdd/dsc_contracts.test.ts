@@ -35,13 +35,13 @@ function setup(calls: string[] = [], o: { tooBroad?: boolean; unknownEntry?: boo
     matchEntryIds: async () => { calls.push('matchEntryIds'); return o.tooBroad ? { ids: [], tooBroad: true } : { ids: [id('char')], tooBroad: false }; },
   });
   const identity = fake<IdentityForDsc>('identity', {
-    getSellerKinds: async ({ userIds }) => { calls.push('getSellerKinds'); return { sellers: userIds.map((u) => ({ userId: u, sellerKind: u === id('valentina') ? 'individual' as const : 'business' as const, verified: true })) }; },
+    getSellerKinds: async ({ userIds }) => { calls.push('getSellerKinds'); return { sellers: userIds.map((u) => ({ userId: u, sellerKind: u === id('valentina') ? 'individual' as const : 'business' as const, verified: true, displayName: 'Vendedor', memberSince: '2026-01-15T00:00:00.000Z' })) }; },
   });
   return new DscServiceV2({ ...wiring(db), catalog, identity });
 }
 
 /** Andrés (business, funded) and Valentina (individual), each with listings of Charizard at given points. */
-async function scene(points: { key: string; seller: 'andres' | 'valentina'; at: { lat: number; lng: number } | null; priceCop?: number; hiddenAt?: string }[]) {
+async function scene(points: { key: string; seller: 'andres' | 'valentina'; at: { lat: number; lng: number } | null; priceCop?: number; hiddenAt?: string; pausedAt?: string; openToTrade?: boolean }[]) {
   await business(db, id('andres'), 'Approved');
   await commissionState(db, id('andres'));
   await user(db, { id: id('valentina'), sellerTrack: 'individual' });
@@ -49,7 +49,7 @@ async function scene(points: { key: string; seller: 'andres' | 'valentina'; at: 
   await unit(db, { id: id('ua'), sellerId: id('andres'), catalogEntryId: id('char'), quantity: 5 });
   await unit(db, { id: id('uv'), sellerId: id('valentina'), catalogEntryId: id('char'), quantity: 5 });
   for (const p of points) {
-    await listing(db, { id: id(p.key), sellerId: id(p.seller), unitId: id(p.seller === 'andres' ? 'ua' : 'uv'), sellerKind: p.seller === 'andres' ? 'business' : 'individual', priceCop: p.priceCop ?? 45_000, lat: p.at?.lat ?? null, lng: p.at?.lng ?? null, hiddenAt: p.hiddenAt ?? null });
+    await listing(db, { id: id(p.key), sellerId: id(p.seller), unitId: id(p.seller === 'andres' ? 'ua' : 'uv'), sellerKind: p.seller === 'andres' ? 'business' : 'individual', priceCop: p.priceCop ?? 45_000, lat: p.at?.lat ?? null, lng: p.at?.lng ?? null, hiddenAt: p.hiddenAt ?? null, pausedAt: p.pausedAt ?? null, openToTrade: p.openToTrade ?? false });
   }
 }
 const area = (radiusKm: number) => ({ lat: ORIGIN.lat, lng: ORIGIN.lng, radiusKm });
@@ -91,6 +91,15 @@ describe('DSC-1 — search (contracts.md §4)', () => {
     await scene([{ key: 'lb', seller: 'andres', at: north(1) }, { key: 'li', seller: 'valentina', at: north(3) }]);
     const result = await setup().search(searchInput());
     expect(result.results.map((r) => [r.listingId, r.sellerKind, r.pickupAvailable])).toEqual([[id('lb'), 'business', false], [id('li'), 'individual', true]]);
+  });
+
+  it('[DSC-1.QA66] (QA 2026-12, BL-66, BL-86) openToTradeOnly keeps only listings open to trade; every row names its seller, their age and whether it is paused', async () => {
+    await scene([{ key: 'trade', seller: 'valentina', at: north(1), openToTrade: true }, { key: 'sale', seller: 'andres', at: north(2) }, { key: 'paused', seller: 'andres', at: north(3), pausedAt: T0 }]);
+    const all = await setup().search(searchInput());
+    expect(all.results.map((r) => [r.listingId, r.openToTrade, r.paused])).toEqual([[id('trade'), true, false], [id('sale'), false, false], [id('paused'), false, true]]);
+    expect(all.results[0]).toMatchObject({ sellerName: 'Vendedor', sellerSince: '2026-01-15T00:00:00.000Z' });
+    const trade = await setup().search(searchInput({ openToTradeOnly: true }));
+    expect(trade.results.map((r) => r.listingId)).toEqual([id('trade')]);
   });
 
   it('[DSC-1.I2] a hidden listing is never returned (AD-12)', async () => {
@@ -148,6 +157,17 @@ describe('DSC-2 — getCardDetail (contracts.md §4)', () => {
     expect(r15.excluded.unusableLocation).toBe(1);
     const r5 = await setup().getCardDetail({ catalogEntryId: id('char'), area: area(5) });
     expect(r5.listings.map((l) => l.listingId)).toEqual([id('in5')]);
+  });
+
+  it('[DSC-2.QA58] (QA 2026-12, BL-58) a paused business listing is shown as paused but is not the lowest price, and alone it is no active listing', async () => {
+    await scene([{ key: 'cheap', seller: 'andres', at: north(1), priceCop: 30_000, pausedAt: T0 }, { key: 'open', seller: 'valentina', at: north(2), priceCop: 40_000 }]);
+    const both = await setup().getCardDetail({ catalogEntryId: id('char'), area: area(15) });
+    expect(both.listingPriceCop).toBe(40_000);
+    expect(both.listings.map((l) => [l.listingId, l.paused])).toEqual([[id('cheap'), true], [id('open'), false]]);
+    expect(both.hasActiveListings).toBe(true);
+    const near = await setup().getCardDetail({ catalogEntryId: id('char'), area: { ...ORIGIN, radiusKm: 1.5 } });
+    expect(near).toMatchObject({ listingPriceCop: null, hasActiveListings: false });
+    expect(near.listings.map((l) => l.listingId)).toEqual([id('cheap')]);
   });
 
   it('[DSC-2.MEC2] an entry whose every listing is outside the area is still returned, with no listing price', async () => {

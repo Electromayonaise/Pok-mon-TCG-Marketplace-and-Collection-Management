@@ -59,7 +59,15 @@ export interface GetProfileRequest {
   page: number;
 }
 /** The profile's header (UX 11.2 `rep-profile-header`): the seller's kind sets the provenance label; no phone, no email (AD-SYS-8). */
-export interface ProfileSellerDTO { userId: CuidId; kind: 'business' | 'individual'; displayName: string | null }
+export interface ProfileSellerDTO {
+  userId: CuidId;
+  kind: 'business' | 'individual';
+  displayName: string | null;
+  /** A verified business (QA 2026-12, REV-04, BL-86; decision log Impl-2 #77); always false for an individual. Always present on reads. */
+  verified?: boolean;
+  /** The account's creation, for «En TEZG desde» (DSC-02, BL-86). Always present on reads. */
+  memberSince?: IsoInstant | null;
+}
 export interface GetProfileResponse { seller: ProfileSellerDTO; aggregate: SellerAggregateDTO; reviews: ProfileReviewDTO[]; hasMore: boolean }
 
 // Edit (FR-REP-1) and the 11.1 eligibility read found by the UI-state check (contracts.md §15.12)

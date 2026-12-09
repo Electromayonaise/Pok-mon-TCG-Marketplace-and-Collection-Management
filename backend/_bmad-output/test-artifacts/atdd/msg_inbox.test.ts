@@ -13,7 +13,7 @@ const db = useTestDatabase();
 
 function msgService() {
   const identity = fake<IdentityForMsg>('identity', {
-    getDisplayNames: async ({ userIds }) => ({ names: userIds.map((u) => ({ userId: u, displayName: `Nombre ${u.slice(0, 4)}` })) }),
+    getDisplayNames: async ({ userIds }) => ({ names: userIds.map((u) => ({ userId: u, displayName: `Nombre ${u.slice(0, 4)}`, memberSince: '2026-01-15T00:00:00.000Z' })) }),
     getBusinessName: async () => ({ businessName: 'Cartas Andrés' }),
   });
   return new MsgServiceV2({ ...wiring(db), identity });

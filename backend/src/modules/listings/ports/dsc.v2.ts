@@ -54,6 +54,8 @@ export interface ListingQuery {
   /** The listing-side half of purchasability; the verification is read after the statement. */
   purchasableOnly: boolean;
   includeSoldOut: boolean;
+  /** Only listings open to trade (QA 2026-12, BL-66). */
+  openToTradeOnly: boolean;
   limit: number;
   offset: number;
   /** DSC-2 (AD-DSC-2 rule 4): also read the lowest price over every matching row, not only the page's. */
@@ -81,6 +83,7 @@ export interface RankedListingRow {
   availability: number;
   paused: boolean;
   projection: ProjectionState;
+  openToTrade: boolean;
   rank: number;
 }
 

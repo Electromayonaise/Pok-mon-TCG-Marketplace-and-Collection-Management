@@ -67,7 +67,7 @@ import {
   availability, conditionFitsKind, createdState, decodeListingCursor, detailState, encodeListingCursor, isValidLocation, isValidPrice, ownerCheck, pausedAtInsert, purchasable,
   type ListingDetailState, type ProjectionState, type VerificationStatus,
 } from '../domain/inv.js';
-import type { ListingDetailDTO, ListingSnapshotDTO } from '../dto/inv.v2.dto.js';
+import type { ListingDetailDTO, ListingHideReason, ListingSnapshotDTO } from '../dto/inv.v2.dto.js';
 import { checkSearchArea } from './dsc.v2.js';
 import { gridSlots, isScanUploadKey, MAX_SCAN_BYTES, recognizedCount, scanUploadPrefix, sniffScanType } from '../domain/scan.js';
 import type { ListingBatchResult } from '../dto/inv.v2.dto.js';
@@ -303,10 +303,15 @@ export class InvServiceV2 implements InvV2UseCases {
     return row.sellerKindAtCreation === 'business' ? (await this.deps.identity.getSellerVerification({ sellerId: row.sellerId })).status : null;
   }
 
-  /** S-FR-INV-10: rows to DTOs; single listings take their title from catalog in one batch. */
+  /**
+   * S-FR-INV-10: rows to DTOs; single listings and bundle components take their names from catalog in one batch, and
+   * the sellers' names, verification and age come from one identity read (BL-57, BL-86; decision log Impl-2 #77).
+   */
   private async details(rows: ListingDetailRow[], verification: (row: ListingDetailRow) => Promise<VerificationStatus | null>): Promise<ListingDetailDTO[]> {
-    const entryIds = [...new Set(rows.flatMap((r) => (r.unitEntryId ? [r.unitEntryId] : [])))];
+    const entryIds = [...new Set(rows.flatMap((r) => [...(r.unitEntryId ? [r.unitEntryId] : []), ...(r.components ?? []).map((c) => c.catalogEntryId)]))];
     const names = new Map(entryIds.length ? (await this.deps.catalog.getEntries({ catalogEntryIds: entryIds })).entries.map((e) => [e.catalogEntryId, e.name]) : []);
+    const sellerIds = [...new Set(rows.map((r) => r.sellerId))];
+    const sellers = new Map((await this.deps.identity.getSellerKinds({ userIds: sellerIds })).sellers.map((s) => [s.userId, s]));
     const now = this.deps.clock.now().toISOString();
     const out: ListingDetailDTO[] = [];
     for (const row of rows) {
@@ -315,6 +320,11 @@ export class InvServiceV2 implements InvV2UseCases {
       out.push({
         listingId: row.id, sellerId: row.sellerId, kind: row.kind, title: row.title ?? names.get(row.unitEntryId ?? '') ?? '', priceCop: row.priceCop,
         availability: row.availability, openToTrade: row.openToTrade, state, version: row.version, catalogEntryId: row.unitEntryId ?? null,
+        condition: row.unitCondition, description: row.description,
+        components: row.components === null ? null : row.components.map((c) => ({ ...c, name: names.get(c.catalogEntryId) ?? '' })),
+        // Only the owner reads a hidden listing (AD-12), so the reason never reaches anyone else.
+        hiddenReason: row.hidden ? (row.hiddenReason as ListingHideReason | null) : null,
+        sellerName: sellers.get(row.sellerId)?.displayName ?? null, sellerVerified: status === 'Approved', sellerSince: sellers.get(row.sellerId)?.memberSince ?? null,
         decision: detailDecision(state, row, status, now),
       });
     }

@@ -161,6 +161,8 @@ export interface AppDeps {
 function resolvers(s: { idn: IdnServiceV2; ver: VerServiceV2; cat: CatServiceV2; inv: InvServiceV2; dsc: DscServiceV2; ord: OrdServiceV2; com: ComServiceV2; msg: MsgServiceV2; contact: ContactServiceV2; trd: TrdServiceV2; col: ColServiceV2; val: ValServiceV2; rep: RepServiceV2; adminEvents: AdminEventsServiceV2 }): Resolvers {
   return {
     'access.completeIndividualProfile': (input, userId) => s.idn.completeIndividualProfile({ ...input, userId }),
+    'access.individualProfile': (_input, userId) => s.idn.getIndividualProfile({ userId }),
+    'access.updateIndividualProfile': (input, userId) => s.idn.updateIndividualProfile({ ...input, userId }),
     'access.traceCapabilities': (input, adminId) => s.idn.traceCapabilities({ ...input, adminId }),
     'access.me': (_input, userId) => s.idn.getMe({ userId }),
     'access.setPreferences': (input, userId) => s.idn.setPreferences({ ...input, userId }),

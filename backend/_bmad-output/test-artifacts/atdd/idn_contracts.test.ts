@@ -168,8 +168,8 @@ describe('S-FR-IDN-6 — getSellerKinds / getReviewTarget (contracts.md §15)', 
     const before = await idn().getSellerKinds({ userIds: [id('andres')] });
     await db.query(`UPDATE "BusinessApplication" SET status = 'Approved', "decidedAt" = $1, "decidedBy" = $2 WHERE "businessId" = $3`, [T0, id('admin'), id('andres')]);
     const after = await idn().getSellerKinds({ userIds: [id('andres')] });
-    expect(before.sellers).toEqual([{ userId: id('andres'), sellerKind: 'business', verified: false }]);
-    expect(after.sellers).toEqual([{ userId: id('andres'), sellerKind: 'business', verified: true }]);
+    expect(before.sellers).toEqual([{ userId: id('andres'), sellerKind: 'business', verified: false, displayName: expect.any(String), memberSince: expect.any(String) }]);
+    expect(after.sellers).toEqual([{ userId: id('andres'), sellerKind: 'business', verified: true, displayName: expect.any(String), memberSince: expect.any(String) }]);
   });
 
   it('[S-FR-IDN-6.f] a review target that is no seller reads kind none', async () => {

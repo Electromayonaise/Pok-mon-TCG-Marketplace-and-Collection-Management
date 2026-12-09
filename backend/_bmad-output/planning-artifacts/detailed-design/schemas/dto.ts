@@ -16,6 +16,10 @@ export type { AuditEntry } from '../../../../src/shared-kernel/audit.js';
 export type { ClaimSellerTrackRequest, ClaimSellerTrackResponse } from '../../../../src/modules/identity/index.js';
 // IDN-1.ingress completeIndividualProfile
 export type { CompleteIndividualProfileRequest, CompleteIndividualProfileResponse } from '../../../../src/modules/identity/index.js';
+// IDN-1.profile getIndividualProfile
+export type { GetIndividualProfileRequest, GetIndividualProfileResponse } from '../../../../src/modules/identity/index.js';
+// IDN-1.edit updateIndividualProfile
+export type { UpdateIndividualProfileRequest, UpdateIndividualProfileResponse } from '../../../../src/modules/identity/index.js';
 // IDN-2 requireListingEligibility
 export type { RequireListingEligibilityRequest, RequireListingEligibilityResponse } from '../../../../src/modules/identity/index.js';
 // IDN-3 traceCapabilities

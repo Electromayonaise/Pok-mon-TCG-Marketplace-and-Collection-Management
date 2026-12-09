@@ -27,7 +27,7 @@ Each module epic holds 3–6 stories. One is a dedicated **MEC** story, which ow
 
 Event subscribers never depend on their publisher's story. Payloads are shared-kernel types (AD-9), and each subscriber's tests deliver the event directly. The one subscriber whose publisher comes later, `listings`' commission projection (Story 5.5 ← Epic 8), is fail-closed until events arrive (AD-INV-3 rule 3).
 
-**Totals:** 13 epics and 72 stories. They bind 152 registry operations and 431 test ids, each to exactly one story, and trace 96/96 PRD FRs.
+**Totals:** 13 epics and 72 stories. They bind 154 registry operations and 433 test ids, each to exactly one story, and trace 96/96 PRD FRs.
 
 ### Story format
 
@@ -458,12 +458,12 @@ Give every account exactly one seller track and derive its capabilities from fac
 
 - **Kind:** Core
 - **Description:** As Valentina, a new user, I want to complete my individual-seller profile once, so that my account becomes an individual seller and my phone is kept only in the profile.
-- **Contracts:** `IDN-1` claimSellerTrack, `IDN-1.ingress` completeIndividualProfile
+- **Contracts:** `IDN-1` claimSellerTrack, `IDN-1.ingress` completeIndividualProfile, `IDN-1.profile` getIndividualProfile, `IDN-1.edit` updateIndividualProfile
 - **Depends on:** Story 1.1, Story 1.2
 - **Traceability:** FR-IDN-2, FR-IDN-4, FR-VER-1 · NFR-IDN-2 · UI 1.1 (dev), 1.2
 - **Binding invariants:** also cited by its clauses: AD-18, AD-IDN-2, AD-SYS-4
-- **Files:** `src/modules/identity/application/idn.v2.ts` (`IdnServiceV2.claimSellerTrack`, `IdnServiceV2.completeIndividualProfile`), `src/modules/identity/ports/idn.v2.ts` (`IdnRepository`), `src/modules/identity/domain/idn.ts`, `src/modules/identity/infra/pg.ts`
-- **Schema/DTO:** tables `"BusinessApplication"`, `"IndividualSellerProfile"`, `"User"`; DTOs `ClaimSellerTrackRequest` → `ClaimSellerTrackResponse`, `CompleteIndividualProfileRequest` → `CompleteIndividualProfileResponse`
+- **Files:** `src/modules/identity/application/idn.v2.ts` (`IdnServiceV2.claimSellerTrack`, `IdnServiceV2.completeIndividualProfile`, `IdnServiceV2.getIndividualProfile`, `IdnServiceV2.updateIndividualProfile`), `src/modules/identity/ports/idn.v2.ts` (`IdnRepository`), `src/modules/identity/domain/idn.ts`, `src/modules/identity/infra/pg.ts`
+- **Schema/DTO:** tables `"BusinessApplication"`, `"IndividualSellerProfile"`, `"User"`; DTOs `ClaimSellerTrackRequest` → `ClaimSellerTrackResponse`, `CompleteIndividualProfileRequest` → `CompleteIndividualProfileResponse`, `GetIndividualProfileRequest` → `GetIndividualProfileResponse`, `UpdateIndividualProfileRequest` → `UpdateIndividualProfileResponse`
 - **ATDD path:** `_bmad-output/test-artifacts/atdd/idn_contracts.test.ts` › `[IDN-1.Q1]`, `[IDN-1.ingress.h]`, `[IDN-1.ingress.f]`
 - **Gherkin:**
   - **Scenario (happy) — Given:** Valentina has no seller track. **When:** she completes the profile with phone `+573001234567`, the sharing consent and a Bogotá meeting point. **Then:** `"User".sellerTrack = 'individual'`, one profile row holds the phone, and one audit row is written without it.
@@ -864,11 +864,11 @@ Let buyers find listings by area through one query path. Ranking is deterministi
 - **Binding invariants:** AD-5 — One location query path (One SQL builder with no seller-kind branch); AD-12 — Hide, never delete (`DELETE` revoked on `Review` and `Listing`; `hiddenAt IS NULL` default predicate); AD-DSC-1 — SQL distance equals the TS reference (One haversine expression; `+ 1e-6` inclusive bound); also cited by its clauses: AD-DSC-2
 - **Files:** `src/modules/listings/application/dsc.v2.ts` (`DscServiceV2.search`), `src/modules/listings/ports/dsc.v2.ts` (`DscRepository`), `src/modules/listings/domain/dsc.ts`, `src/modules/listings/infra/pg.ts`
 - **Schema/DTO:** DTOs `SearchRequest` → `SearchResponse`
-- **ATDD path:** `_bmad-output/test-artifacts/atdd/dsc_contracts.test.ts` › `[DSC-1.Q1]`, `[DSC-1.I1]`, `[DSC-1.I2]`, `[DSC-1.I4]`, `[DSC-1.R1]`; `_bmad-output/test-artifacts/nfr/dsc1_latency.test.ts` › `[NFR-DSC-1.seed]`, `[NFR-DSC-1.scale]`
+- **ATDD path:** `_bmad-output/test-artifacts/atdd/dsc_contracts.test.ts` › `[DSC-1.Q1]`, `[DSC-1.I1]`, `[DSC-1.I2]`, `[DSC-1.I4]`, `[DSC-1.QA66]`, `[DSC-1.R1]`; `_bmad-output/test-artifacts/nfr/dsc1_latency.test.ts` › `[NFR-DSC-1.seed]`, `[NFR-DSC-1.scale]`
 - **Gherkin:**
   - **Scenario (happy) — Given:** business and individual listings around Bogotá. **When:** Camila searches 15 km. **Then:** both seller kinds come back together, ranked by distance, then price, then id, each citing FR-DSC-5 with its distance; the SQL distance matches haversine within 1 m.
   - **Scenario (failure) — Given:** one listing is hidden, and 10 identical searches run concurrently. **When:** the searches run. **Then:** the hidden listing never appears, and the 10 results are byte-identical.
-- **DoD:** the shared DoD, plus: the 7 bound tests pass, and `npm run gate:atdd-red:solu2` stays green with this story `done` in `sprint-status.yaml`.
+- **DoD:** the shared DoD, plus: the 8 bound tests pass, and `npm run gate:atdd-red:solu2` stays green with this story `done` in `sprint-status.yaml`.
 
 ### Story 6.3: Show a card's detail at the area boundaries
 
@@ -880,11 +880,11 @@ Let buyers find listings by area through one query path. Ranking is deterministi
 - **Binding invariants:** AD-DSC-1 — SQL distance equals the TS reference (One haversine expression; `+ 1e-6` inclusive bound); AD-DSC-2 — At most 3 neighbour calls per request (Composition in `listings`); also cited by its clauses: AD-1, AD-SYS-7
 - **Files:** `src/modules/listings/application/dsc.v2.ts` (`DscServiceV2.getCardDetail`), `src/modules/listings/ports/dsc.v2.ts` (`DscRepository`), `src/modules/listings/domain/dsc.ts`, `src/modules/listings/infra/pg.ts`
 - **Schema/DTO:** DTOs `GetCardDetailRequest` → `GetCardDetailResponse`
-- **ATDD path:** `_bmad-output/test-artifacts/atdd/dsc_contracts.test.ts` › `[DSC-2.Q1]`, `[DSC-2.MEC]`, `[DSC-2.MEC2]`
+- **ATDD path:** `_bmad-output/test-artifacts/atdd/dsc_contracts.test.ts` › `[DSC-2.Q1]`, `[DSC-2.MEC]`, `[DSC-2.MEC2]`, `[DSC-2.QA58]`
 - **Gherkin:**
   - **Scenario (happy) — Given:** a card with listings near Bogotá. **When:** Camila opens its detail. **Then:** exactly three neighbour calls are made, and the listing price, the reference price and the last transaction stay separate.
   - **Scenario (failure) — Given:** listings at 15.0000 km and 15.0002 km with radius 15, one at 4.99 km with radius 5, one with no coordinates, and an entry whose every listing is outside the area. **When:** the detail is read. **Then:** 15.0002 km is excluded, 15.0000 km and 4.99 km are included, the missing coordinates are counted, and the out-of-area entry is still returned with no listing price.
-- **DoD:** the shared DoD, plus: the 3 bound tests pass, and `npm run gate:atdd-red:solu2` stays green with this story `done` in `sprint-status.yaml`; the MEC proof runs its full repetition count against Postgres with real connections, and its runtime is recorded in the story file (TG-7).
+- **DoD:** the shared DoD, plus: the 4 bound tests pass, and `npm run gate:atdd-red:solu2` stays green with this story `done` in `sprint-status.yaml`; the MEC proof runs its full repetition count against Postgres with real connections, and its runtime is recorded in the story file (TG-7).
 
 ### Story 6.4: Explain excluded listings, too-broad filters and unknown cards
 

@@ -64,7 +64,8 @@ export interface SetPreferencesResponse { preferences: UserPreferences }
 
 // S-FR-IDN-6 getSellerKinds / getReviewTarget
 export interface GetSellerKindsRequest { userIds: CuidId[] }
-export interface GetSellerKindsResponse { sellers: { userId: CuidId; sellerKind: SellerKind; verified: boolean }[] }
+/** `displayName` and `memberSince` (the account's creation) let a listing say who sells and since when (QA 2026-12, BL-86; decision log Impl-2 #77). */
+export interface GetSellerKindsResponse { sellers: { userId: CuidId; sellerKind: SellerKind; verified: boolean; displayName: string; memberSince: IsoInstant }[] }
 export interface GetReviewTargetRequest { userId: CuidId }
 export interface GetReviewTargetResponse { kind: 'business' | 'individual' | 'none'; verified: boolean }
 
@@ -86,8 +87,11 @@ export interface CompleteIndividualProfileRequest {
   userId: CuidId;
   /** FR-IDN-2: 2–40 grapheme clusters (parser); code-point bounds here. @minLength 2 @maxLength 400 */
   displayName: string;
-  /** Regulated (AD-SYS-8): +57 3XXXXXXXXX. */
-  /** @pattern ^\+573[0-9]{9}$ */
+  /**
+   * Regulated (AD-SYS-8): a Colombian mobile as typed (decision log Impl-2 #77, BL-59): 300 123 4567, 3001234567 or
+   * +57 300 123 4567. The service keeps the ten digits that start with 3 and stores +573XXXXXXXXX.
+   */
+  /** @pattern ^[+0-9\s().-]{10,20}$ */
   contactPhone: string;
   phoneSharingConsent: true;
   phoneSharingConsentVersion: string;
@@ -102,6 +106,40 @@ export interface CompleteIndividualProfileRequest {
 }
 export interface CompleteIndividualProfileResponse { sellerKind: 'individual'; completedAt: IsoInstant; decision: ExplanationDTO }
 
+// IDN-1.profile and IDN-1.edit (decision log Impl-2 #77, BL-53): the caller reads and edits their own individual
+// seller profile. The phone is the owner's own, so it comes back whole.
+export interface IndividualProfileView {
+  displayName: string;
+  /** Regulated (AD-SYS-8): +573XXXXXXXXX. */
+  contactPhoneE164: string;
+  phoneSharingConsentVersion: string;
+  defaultMeetingPoint: { lat: number; lng: number; city: string };
+  completedAt: IsoInstant;
+  updatedAt: IsoInstant;
+}
+export interface GetIndividualProfileRequest { userId: CuidId }
+/** null when the caller has no individual profile. */
+export interface GetIndividualProfileResponse { profile: IndividualProfileView | null }
+export interface UpdateIndividualProfileRequest {
+  userId: CuidId;
+  /** As IDN-1.ingress. @minLength 2 @maxLength 400 */
+  displayName: string;
+  /** Regulated (AD-SYS-8), as IDN-1.ingress. @pattern ^[+0-9\s().-]{10,20}$ */
+  contactPhone: string;
+  /** Saving the form consents again: the consent instant moves to the update. */
+  phoneSharingConsent: true;
+  phoneSharingConsentVersion: string;
+  defaultMeetingPoint: {
+    /** ADD-§2.4 @minimum -4.23 @maximum 13.39 */
+    lat: number;
+    /** @minimum -81.73 @maximum -66.85 */
+    lng: number;
+    /** @minLength 2 @maxLength 60 */
+    city: string;
+  };
+}
+export interface UpdateIndividualProfileResponse { profile: IndividualProfileView }
+
 // Offered ports (contracts.md §15.11)
 export interface GetCapabilitiesRequest { userId: CuidId }
 export interface GetCapabilitiesResponse {
@@ -115,4 +153,5 @@ export interface GetContactCardRequest { sellerId: CuidId }
 /** contactPhoneE164 is regulated; only listings' contact service receives it. */
 export interface GetContactCardResponse { displayName: string; contactPhoneE164: string }
 export interface GetDisplayNamesRequest { userIds: CuidId[] }
-export interface GetDisplayNamesResponse { names: { userId: CuidId; displayName: string }[] }
+/** `memberSince` is the account's creation, for a public profile's «En TEZG desde» (QA 2026-12, BL-86). */
+export interface GetDisplayNamesResponse { names: { userId: CuidId; displayName: string; memberSince: IsoInstant }[] }

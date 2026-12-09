@@ -87,6 +87,33 @@ describe('access.me over HTTP (IDN-3.me, BE-1)', () => {
   });
 });
 
+describe('access.individualProfile and access.updateIndividualProfile over HTTP (IDN-1.profile, IDN-1.edit, decision log Impl-2 #77)', () => {
+  it('a seller reads the saved profile, edits it with a phone typed without the prefix, and reads the edit back', async () => {
+    await user(db, { id: id('valentina') });
+    const cookie = await signIn(id('valentina'));
+    expect((await get('access.individualProfile', {}, cookie)).json.result?.data).toEqual({ profile: null });
+    await post('access.completeIndividualProfile', { ...profile, contactPhone: '300 123 4567' }, cookie);
+    expect((await get('access.individualProfile', {}, cookie)).json.result?.data).toMatchObject({ profile: { displayName: 'Valentina', contactPhoneE164: '+573001234567', defaultMeetingPoint: { city: 'Bogotá' } } });
+    const { status, json } = await post('access.updateIndividualProfile', { ...profile, contactPhone: '+57 311 555 0101', defaultMeetingPoint: { lat: 4.8133, lng: -75.6961, city: 'Pereira' } }, cookie);
+    expect(status).toBe(200);
+    expect(json.result?.data).toMatchObject({ profile: { contactPhoneE164: '+573115550101', defaultMeetingPoint: { city: 'Pereira' } } });
+    expect((await get('access.individualProfile', {}, cookie)).json.result?.data).toMatchObject({ profile: { contactPhoneE164: '+573115550101' } });
+  });
+
+  it('without a session both are NotAuthenticated 401; with no profile the edit is IndividualSellerProfileIncomplete 409; a userId or a letter in the phone is 400', async () => {
+    expect((await get('access.individualProfile', {}, '')).json.error?.code).toBe('NotAuthenticated');
+    expect((await post('access.updateIndividualProfile', profile)).json.error?.code).toBe('NotAuthenticated');
+    await user(db, { id: id('camila') });
+    const cookie = await signIn(id('camila'));
+    const missing = await post('access.updateIndividualProfile', profile, cookie);
+    expect([missing.status, missing.json.error?.code]).toEqual([409, 'IndividualSellerProfileIncomplete']);
+    for (const input of [{ ...profile, userId: id('valentina') }, { ...profile, contactPhone: '300 123 456a' }]) {
+      const { status, json } = await post('access.updateIndividualProfile', input, cookie);
+      expect([status, json.error?.code]).toEqual([400, 'RequestValidationFailed']);
+    }
+  });
+});
+
 describe('access.setPreferences over HTTP (IDN-3.preferences, decision log Impl-2 #67)', () => {
   it('a new account reads a Spanish interface and set names in English', async () => {
     await user(db, { id: id('camila') });

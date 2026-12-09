@@ -114,7 +114,223 @@ paths:
                   maxLength: 400
                 contactPhone:
                   type: "string"
-                  pattern: "^\\+573[0-9]{9}$"
+                  pattern: "^[+0-9\\s().-]{10,20}$"
+                phoneSharingConsent:
+                  const: true
+                phoneSharingConsentVersion:
+                  type: "string"
+                defaultMeetingPoint:
+                  type: "object"
+                  additionalProperties: false
+                  properties:
+                    lat:
+                      type: "number"
+                      minimum: -4.23
+                      maximum: 13.39
+                    lng:
+                      type: "number"
+                      minimum: -81.73
+                      maximum: -66.85
+                    city:
+                      type: "string"
+                      minLength: 2
+                      maxLength: 60
+                  required:
+                    - "lat"
+                    - "lng"
+                    - "city"
+              required:
+                - "displayName"
+                - "contactPhone"
+                - "phoneSharingConsent"
+                - "phoneSharingConsentVersion"
+                - "defaultMeetingPoint"
+  "/api/trpc/access.individualProfile":
+    get:
+      operationId: "access_individualProfile"
+      summary: "IDN-1.profile getIndividualProfile (contracts.md §1)"
+      tags:
+        - "access"
+      x-procedure-builder: "authed"
+      x-actor-fields-from-session:
+        - "userId"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Success: the tRPC result envelope."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "result"
+                properties:
+                  result:
+                    type: "object"
+                    required:
+                      - "data"
+                    properties:
+                      data:
+                        "$ref": "#/components/schemas/GetIndividualProfileResponse"
+        "400":
+          description: "Refusal: RequestValidationFailed."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "RequestValidationFailed"
+                          httpStatus:
+                            const: 400
+        "401":
+          description: "Refusal: NotAuthenticated."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "NotAuthenticated"
+                          httpStatus:
+                            const: 401
+        "500":
+          "$ref": "#/components/responses/Unexpected"
+      parameters:
+        - name: "input"
+          in: "query"
+          required: true
+          description: "The procedure input, JSON-encoded (tRPC 11, non-batched)."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties: {}
+  "/api/trpc/access.updateIndividualProfile":
+    post:
+      operationId: "access_updateIndividualProfile"
+      summary: "IDN-1.edit updateIndividualProfile (contracts.md §1)"
+      tags:
+        - "access"
+      x-procedure-builder: "authed"
+      x-actor-fields-from-session:
+        - "userId"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Success: the tRPC result envelope."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "result"
+                properties:
+                  result:
+                    type: "object"
+                    required:
+                      - "data"
+                    properties:
+                      data:
+                        "$ref": "#/components/schemas/UpdateIndividualProfileResponse"
+        "400":
+          description: "Refusal: RequestValidationFailed."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "RequestValidationFailed"
+                          httpStatus:
+                            const: 400
+        "401":
+          description: "Refusal: NotAuthenticated."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "NotAuthenticated"
+                          httpStatus:
+                            const: 401
+        "409":
+          description: "Refusal: IndividualSellerProfileIncomplete."
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required:
+                  - "error"
+                properties:
+                  error:
+                    allOf:
+                      - "$ref": "#/components/schemas/ErrorBody"
+                      - type: "object"
+                        properties:
+                          code:
+                            type: "string"
+                            enum:
+                              - "IndividualSellerProfileIncomplete"
+                          httpStatus:
+                            const: 409
+        "500":
+          "$ref": "#/components/responses/Unexpected"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                displayName:
+                  type: "string"
+                  minLength: 2
+                  maxLength: 400
+                contactPhone:
+                  type: "string"
+                  pattern: "^[+0-9\\s().-]{10,20}$"
                 phoneSharingConsent:
                   const: true
                 phoneSharingConsentVersion:
@@ -2395,6 +2611,8 @@ paths:
                   purchasableOnly:
                     type: "boolean"
                   includeSoldOut:
+                    type: "boolean"
+                  openToTradeOnly:
                     type: "boolean"
                   page:
                     type: "integer"
@@ -14802,6 +15020,16 @@ components:
         - "decision"
     GetHandoffResponse:
       "$ref": "#/components/schemas/ContactMessageDTO"
+    GetIndividualProfileResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        profile:
+          anyOf:
+            - "$ref": "#/components/schemas/IndividualProfileView"
+            - type: "null"
+      required:
+        - "profile"
     GetLastReconciliationResponse:
       type: "object"
       additionalProperties: false
@@ -15101,6 +15329,43 @@ components:
         - "lastMessageAt"
         - "unread"
         - "muted"
+    IndividualProfileView:
+      type: "object"
+      additionalProperties: false
+      properties:
+        displayName:
+          type: "string"
+        contactPhoneE164:
+          type: "string"
+        phoneSharingConsentVersion:
+          type: "string"
+        defaultMeetingPoint:
+          type: "object"
+          additionalProperties: false
+          properties:
+            lat:
+              type: "number"
+            lng:
+              type: "number"
+            city:
+              type: "string"
+          required:
+            - "lat"
+            - "lng"
+            - "city"
+        completedAt:
+          type: "string"
+          format: "date-time"
+        updatedAt:
+          type: "string"
+          format: "date-time"
+      required:
+        - "displayName"
+        - "contactPhoneE164"
+        - "phoneSharingConsentVersion"
+        - "defaultMeetingPoint"
+        - "completedAt"
+        - "updatedAt"
     JobHealthDTO:
       type: "object"
       additionalProperties: false
@@ -15444,6 +15709,49 @@ components:
           anyOf:
             - type: "string"
               pattern: "^[a-z][0-9a-z]{23}$"
+            - type: "null"
+        condition:
+          anyOf:
+            - "$ref": "#/components/schemas/Condition"
+            - type: "null"
+        description:
+          type: "string"
+        components:
+          anyOf:
+            - type: "array"
+              items:
+                type: "object"
+                additionalProperties: false
+                properties:
+                  catalogEntryId:
+                    type: "string"
+                    pattern: "^[a-z][0-9a-z]{23}$"
+                  name:
+                    type: "string"
+                  condition:
+                    "$ref": "#/components/schemas/Condition"
+                  perBundleQty:
+                    type: "number"
+                required:
+                  - "catalogEntryId"
+                  - "name"
+                  - "condition"
+                  - "perBundleQty"
+            - type: "null"
+        hiddenReason:
+          anyOf:
+            - "$ref": "#/components/schemas/ListingHideReason"
+            - type: "null"
+        sellerName:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        sellerVerified:
+          type: "boolean"
+        sellerSince:
+          anyOf:
+            - type: "string"
+              format: "date-time"
             - type: "null"
         decision:
           "$ref": "#/components/schemas/ExplanationDTO"
@@ -16120,6 +16428,13 @@ components:
           anyOf:
             - type: "string"
             - type: "null"
+        verified:
+          type: "boolean"
+        memberSince:
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
       required:
         - "userId"
         - "kind"
@@ -16517,6 +16832,19 @@ components:
           type: "boolean"
         purchasable:
           type: "boolean"
+        sellerName:
+          anyOf:
+            - type: "string"
+            - type: "null"
+        sellerSince:
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+        openToTrade:
+          type: "boolean"
+        paused:
+          type: "boolean"
         explanation:
           "$ref": "#/components/schemas/ExplanationDTO"
       required:
@@ -16863,6 +17191,14 @@ components:
         - "en"
     UnhideReviewResponse:
       "$ref": "#/components/schemas/HideReviewResponse"
+    UpdateIndividualProfileResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        profile:
+          "$ref": "#/components/schemas/IndividualProfileView"
+      required:
+        - "profile"
     UpdatePaymentInstructionsResponse:
       type: "object"
       additionalProperties: false

@@ -64,7 +64,9 @@ const DETAIL_COLUMNS = `l.id, l."sellerId", l."sellerKindAtCreation", l.kind, (l
   l.title, u."catalogEntryId" AS "unitEntryId", l."priceCop"::text AS "priceCop", l."openToTrade", l."pausedAt" IS NOT NULL AS paused, l."hiddenReason",
   l."hiddenAt" IS NOT NULL AS hidden, l."withdrawnAt" IS NOT NULL AS withdrawn, l."deactivatedAt" IS NOT NULL AS deactivated, l.version,
   CASE WHEN c."businessId" IS NULL THEN 'absent' WHEN c.paused THEN 'paused' ELSE 'funded' END AS projection, c."lastAppliedSeq"::text AS "ledgerSeq",
-  ${AVAILABILITY_SQL} AS availability, l."createdAt"`;
+  ${AVAILABILITY_SQL} AS availability, l."createdAt", u.condition AS "unitCondition", l.description,
+  CASE WHEN l.kind = 'bundle' THEN COALESCE((SELECT json_agg(json_build_object('catalogEntryId', b."catalogEntryId", 'condition', b.condition, 'perBundleQty', b."perBundleQty")
+    ORDER BY b."catalogEntryId", b.condition) FROM "BundleComponent" b WHERE b."listingId" = l.id), '[]'::json) END AS components`;
 const DETAIL_FROM = `"Listing" l LEFT JOIN "InventoryUnit" u ON u.id = l."inventoryUnitId" LEFT JOIN "SellerCommissionState" c ON c."businessId" = l."sellerId"`;
 type DetailRow = Omit<ListingDetailRow, 'priceCop' | 'createdAt' | 'ledgerSeq'> & { priceCop: string; createdAt: Date; ledgerSeq: string | null };
 const detail = (r: DetailRow): ListingDetailRow => ({ ...r, priceCop: Number(r.priceCop), ledgerSeq: r.ledgerSeq === null ? null : Number(r.ledgerSeq), createdAt: r.createdAt.toISOString() });
@@ -352,6 +354,9 @@ function areaSql(area: Area, params: unknown[]): { where: string; distance: stri
   return { where, distance };
 }
 
+/** A listing someone can act on now: an individual's, or a business's that is not paused (BL-58; P-INV.availability's own term). */
+const ACTIVE_SQL = `(l."sellerKindAtCreation" = 'individual' OR (l."pausedAt" IS NULL AND c.paused = false))`;
+
 /** The units of listing `l` joined to their rows, for the entry and condition filters. */
 const UNITS_OF_L = `(${LISTING_UNITS}) x JOIN "InventoryUnit" u ON u.id = x.unit`;
 
@@ -367,6 +372,7 @@ function listingSearchSql(q: ListingQuery): { text: string; params: unknown[] } 
   if (q.conditions !== null) where.push(`EXISTS (SELECT 1 FROM ${UNITS_OF_L} WHERE u.condition = ANY($${params.push(q.conditions)}::text[]))`);
   if (q.purchasableOnly) where.push(`l."sellerKindAtCreation" = 'business'`, 'l."pausedAt" IS NULL', 'c.paused = false');
   if (!q.includeSoldOut) where.push(`${AVAILABILITY_SQL} >= 1`);
+  if (q.openToTradeOnly) where.push('l."openToTrade"');
   const filters = where.join(' AND ');
   const area = q.area === null ? null : areaSql(q.area, params);
   const order = area === null ? `(${AVAILABILITY_SQL} < 1), l."priceCop", l.id COLLATE "C"` : `(${AVAILABILITY_SQL} < 1), ${area.distance}, l."priceCop", l.id COLLATE "C"`;
@@ -375,7 +381,7 @@ function listingSearchSql(q: ListingQuery): { text: string; params: unknown[] } 
     WITH page AS (
       SELECT l.id AS "listingId", l."sellerId", l."sellerKindAtCreation", l."priceCop",
              ${area === null ? 'NULL::float8' : area.distance} AS "distanceKm",
-             ${AVAILABILITY_SQL} AS availability, l."pausedAt" IS NOT NULL AS paused,
+             ${AVAILABILITY_SQL} AS availability, l."pausedAt" IS NOT NULL AS paused, l."openToTrade",
              CASE WHEN c."businessId" IS NULL THEN 'absent' WHEN c.paused THEN 'paused' ELSE 'funded' END AS projection,
              ARRAY(SELECT DISTINCT u."catalogEntryId" FROM ${UNITS_OF_L} ORDER BY 1) AS "catalogEntryIds",
              row_number() OVER (ORDER BY ${order}) AS rank
@@ -383,7 +389,7 @@ function listingSearchSql(q: ListingQuery): { text: string; params: unknown[] } 
       ORDER BY rank LIMIT $${params.push(q.limit)} OFFSET $${params.push(q.offset)}
     )
     SELECT ${area === null ? '0' : `(SELECT count(*) FROM ${from} WHERE ${UNUSABLE_SQL} AND ${filters})`}::int AS "unusableLocation",
-           ${q.withMinPrice ? `(SELECT min(l."priceCop") FROM ${from} WHERE ${filters}${area === null ? '' : ` AND ${area.where}`})::text` : 'NULL::text'} AS "minPriceCop",
+           ${q.withMinPrice ? `(SELECT min(l."priceCop") FROM ${from} WHERE ${filters} AND ${ACTIVE_SQL}${area === null ? '' : ` AND ${area.where}`})::text` : 'NULL::text'} AS "minPriceCop",
            COALESCE((SELECT json_agg(p ORDER BY p.rank) FROM page p), '[]'::json) AS rows`;
   return { text, params };
 }

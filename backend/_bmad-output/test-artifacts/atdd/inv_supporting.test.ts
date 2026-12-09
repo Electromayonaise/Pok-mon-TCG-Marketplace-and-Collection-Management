@@ -25,7 +25,7 @@ function setup(o: { eligibility?: Eligibility; verification?: 'Approved' | 'Pend
     },
     getSellerVerification: async () => ({ status: o.verification ?? 'Approved' }),
     // The batch form of the same fact (AD-INV-3 rule 2): P-INV.availability reads it once per page (Story 11.5).
-    getSellerKinds: async ({ userIds }) => ({ sellers: userIds.map((userId) => ({ userId, sellerKind: 'business' as const, verified: (o.verification ?? 'Approved') === 'Approved' })) }),
+    getSellerKinds: async ({ userIds }) => ({ sellers: userIds.map((userId) => ({ userId, sellerKind: 'business' as const, verified: (o.verification ?? 'Approved') === 'Approved', displayName: 'Vendedor', memberSince: '2026-01-15T00:00:00.000Z' })) }),
   });
   return new InvServiceV2({ ...wiring(db), catalog, identity });
 }
@@ -62,7 +62,10 @@ describe('Supporting INV contracts (contracts.md §15)', () => {
     await andres(1);
     await listing(db, { id: id('lb'), sellerId: id('andres'), kind: 'bundle', title: 'Doble', priceCop: 90_000 });
     await ins(db, 'BundleComponent', { listingId: id('lb'), inventoryUnitId: id('uchar'), sellerId: id('andres'), catalogEntryId: id('char'), condition: 'NM', perBundleQty: 2 }, 'created');
-    expect((await setup().getListing({ listingId: id('lb'), actorId: null })).availability).toBe(0);
+    const bundle = await setup().getListing({ listingId: id('lb'), actorId: null });
+    expect(bundle.availability).toBe(0);
+    // The buyer reads which cards the bundle holds (LST-07, BL-57); a bundle has no single condition.
+    expect(bundle).toMatchObject({ condition: null, components: [{ catalogEntryId: id('char'), name: 'Charizard ex', condition: 'NM', perBundleQty: 2 }] });
   });
 
   it('[S-FR-INV-5.h] releasing a reservation restores the units', async () => {
@@ -114,7 +117,10 @@ describe('Supporting INV contracts (contracts.md §15)', () => {
   it('[S-FR-INV-10.h] the owner sees a hidden listing with its reason', async () => {
     await andres(1);
     await db.query(`UPDATE "Listing" SET "hiddenAt" = $1, "hiddenReason" = 'Counterfeit', "hiddenBy" = $2`, [T0, id('admin')]);
-    expect((await setup().getListing({ listingId: id('lchar'), actorId: id('andres') })).state).toBe('Hidden');
+    const read = await setup().getListing({ listingId: id('lchar'), actorId: id('andres') });
+    // LST-02, BL-54: the reason itself reaches the owner, with the single listing's condition and its seller (BL-57, BL-86).
+    expect(read).toMatchObject({ state: 'Hidden', hiddenReason: 'Counterfeit', condition: 'NM', description: '', components: null,
+      sellerName: 'Vendedor', sellerVerified: true, sellerSince: '2026-01-15T00:00:00.000Z' });
   });
 
   it('[S-FR-INV-10.f] a non-owner gets a body identical to an unknown id (except occurredAt)', async () => {

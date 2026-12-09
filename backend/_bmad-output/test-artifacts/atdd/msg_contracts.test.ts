@@ -19,7 +19,7 @@ const ver = () => new VerServiceV2(wiring(db));
 function msgService() {
   const identity = fake<IdentityForMsg>('identity', {
     requireMessagingEligibility: (input) => ver().requireMessagingEligibility(input),
-    getDisplayNames: async ({ userIds }) => ({ names: userIds.map((u) => ({ userId: u, displayName: `Nombre ${u.slice(0, 4)}` })) }),
+    getDisplayNames: async ({ userIds }) => ({ names: userIds.map((u) => ({ userId: u, displayName: `Nombre ${u.slice(0, 4)}`, memberSince: '2026-01-15T00:00:00.000Z' })) }),
     getBusinessName: async () => ({ businessName: 'Cartas Andrés' }),
   });
   return new MsgServiceV2({ ...wiring(db), identity });
@@ -30,7 +30,7 @@ function contactService(productName = 'Charizard ex') {
   });
   const identity = fake<IdentityForContact>('identity', {
     getContactCard: async () => ({ displayName: 'Valentina', contactPhoneE164: '+573001234567' }),
-    getDisplayNames: async () => ({ names: [{ userId: id('camila'), displayName: 'Camila' }] }),
+    getDisplayNames: async () => ({ names: [{ userId: id('camila'), displayName: 'Camila', memberSince: '2026-01-15T00:00:00.000Z' }] }),
   });
   return new ContactServiceV2({ ...wiring(db), catalog, identity });
 }

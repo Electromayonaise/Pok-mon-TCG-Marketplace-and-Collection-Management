@@ -227,7 +227,9 @@ describe('the profile, the admin search and the review log (S-FR-REP-6, S-FR-REP
     const { rep: svc } = rep();
     const first = await svc.getProfile({ userId: id('julian'), page: 1 });
     const second = await svc.getProfile({ userId: id('julian'), page: 2 });
-    expect(first.seller).toMatchObject({ userId: id('julian'), kind: 'individual' });
+    const ISO = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/);
+    // An individual is never shown as verified; the member date comes with the name (BL-86).
+    expect(first.seller).toMatchObject({ userId: id('julian'), kind: 'individual', verified: false, memberSince: ISO });
     expect(first.reviews.map((r) => r.reviewId)).toEqual(Array.from({ length: 20 }, (_, i) => id(`r${i}`)));
     expect([first.hasMore, second.hasMore, second.reviews.map((r) => r.reviewId)]).toEqual([true, false, [id('r20')]]);
     expect(first.aggregate).toMatchObject({ count: 21, decision: { reasonCode: 'SellerRated' } });

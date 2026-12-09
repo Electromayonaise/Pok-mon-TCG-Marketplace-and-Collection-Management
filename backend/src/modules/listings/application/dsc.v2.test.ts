@@ -32,7 +32,7 @@ describe('AD-DSC-1 rule 3: the SQL distance equals the TypeScript reference', ()
 });
 
 describe('DSC-1 search edges', () => {
-  const kinds = fake<IdentityForDsc>('identity', { getSellerKinds: async ({ userIds }) => ({ sellers: userIds.map((userId) => ({ userId, sellerKind: 'business' as const, verified: userId === id('andres') })) }) });
+  const kinds = fake<IdentityForDsc>('identity', { getSellerKinds: async ({ userIds }) => ({ sellers: userIds.map((userId) => ({ userId, sellerKind: 'business' as const, verified: userId === id('andres'), displayName: 'Vendedor', memberSince: '2026-01-15T00:00:00.000Z' })) }) });
   const dsc = (calls: string[] = []) => new DscServiceV2({ ...wiring(db), identity: kinds, catalog: fake<CatalogForDsc>('catalog', {
     matchEntryIds: async () => { calls.push('matchEntryIds'); return { ids: [id('char')], tooBroad: false }; },
   }) });
@@ -90,7 +90,7 @@ function explainNone(decision: { reasonCode: string; citations: { inputs: Record
 }
 
 describe('Epic 6 close review patches (decision log Impl-1 #31)', () => {
-  const kinds = fake<IdentityForDsc>('identity', { getSellerKinds: async ({ userIds }) => ({ sellers: userIds.map((userId) => ({ userId, sellerKind: 'business' as const, verified: true })) }) });
+  const kinds = fake<IdentityForDsc>('identity', { getSellerKinds: async ({ userIds }) => ({ sellers: userIds.map((userId) => ({ userId, sellerKind: 'business' as const, verified: true, displayName: 'Vendedor', memberSince: '2026-01-15T00:00:00.000Z' })) }) });
   const entry = { catalogEntryId: id('char') } as CatalogEntryDTO;
   const provenance = { catalogEntryId: id('char') } as PriceProvenanceDTO;
   const calls: string[] = [];

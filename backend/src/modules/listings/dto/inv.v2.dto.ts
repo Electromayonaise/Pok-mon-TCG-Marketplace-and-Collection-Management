@@ -144,6 +144,20 @@ export interface ListingDetailDTO {
   version?: number;
   /** A single listing's catalog entry, so a client can show the card; null for a bundle (decision log Impl-2 #47). */
   catalogEntryId?: CuidId | null;
+  /**
+   * What the buyer decides on (QA 2026-12, LST-15, LST-07, BL-57; decision log Impl-2 #77): a single listing's condition
+   * (null for a bundle), the seller's description, and a bundle's cards with their names (null for a single listing).
+   * Always present on reads.
+   */
+  condition?: Condition | null;
+  description?: string;
+  components?: { catalogEntryId: CuidId; name: string; condition: Condition; perBundleQty: number }[] | null;
+  /** Why an admin hid the listing, which only its owner can read (LST-02, BL-54); null when it is not hidden. Always present on reads. */
+  hiddenReason?: ListingHideReason | null;
+  /** Who sells and since when, and whether the business is verified (DSC-03, BL-86). Always present on reads. */
+  sellerName?: string | null;
+  sellerVerified?: boolean;
+  sellerSince?: IsoInstant | null;
   decision: ExplanationDTO;
 }
 export interface GetListingRequest { listingId: CuidId; actorId: CuidId | null }

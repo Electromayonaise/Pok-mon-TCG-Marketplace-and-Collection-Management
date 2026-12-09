@@ -68,7 +68,7 @@ export const MESSAGES = {
   ListingBatchCreated: 'Publicaste {created} de {requested} cartas.',
   ScanImageInvalid: 'La foto no se pudo usar: {cause}.',
   ListingPausedBalanceExhausted: 'La publicación está pausada hasta que la tienda recargue su saldo de comisión.',
-  ListingHidden: 'Un administrador ocultó esta publicación; el motivo está en el detalle.',
+  ListingHidden: 'Un administrador ocultó esta publicación y nadie más la ve; el motivo se muestra junto a ella.',
   ListingWithdrawn: 'Retiramos esta publicación porque la solicitud de la tienda fue rechazada.',
   ListingDeactivated: 'La publicación está desactivada; puedes reactivarla cuando quieras.',
   ListingUpdated: 'Guardamos los cambios de la publicación.',

@@ -37,7 +37,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | P1 risks PASS | 100 % | 7 / 7 | MET |
 | P2 risks PASS | 100 % | 1 / 1 | MET |
 | §14 AD rows PASS | 100 % | 62 / 62 | MET |
-| Test ids enforced green | 100 % | 431 / 431 | MET |
+| Test ids enforced green | 100 % | 433 / 433 | MET |
 | Unmapped requirements (no test or no story; a waived NFR maps to its waiver) | 0 | 0 | MET |
 | Static checks (ids defined, risks registered, statuses known) | 0 problems | 0 | MET |
 
@@ -74,8 +74,8 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | NFRs with a test | 55 / 56 |
 | NFR evidence status (an NFR with two statuses counts under each) | Green — ATDD: 37; Green — gate: 9; Green — benchmark: 17; Deferred — launch: 3 |
 | Contract clauses | 115 |
-| Test ids (Vitest) / enforced green / red | 431 / 431 / 0 |
-| `solu2-atdd`: files / `it` blocks | 27 / 384 |
+| Test ids (Vitest) / enforced green / red | 433 / 433 / 0 |
+| `solu2-atdd`: files / `it` blocks | 27 / 386 |
 | `solu2-nfr`: files / `it` blocks | 15 / 30 |
 | `solu2-fitness`: files / `it` blocks | 2 / 13 |
 | Playwright journeys: specs / tests | 4 / 6 |
@@ -109,7 +109,7 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | FR-CAT-3 | Feed ingestion with idempotent upsert and quarantine (CAP-2, CAP-3); clauses CAT-1, CAT-1.runs | 4.1 (done), 4.3 (done) | 5: `CAT-1.I1`, `CAT-1.Q1`, `CAT-1.Q2` +2 | `atdd/cat_contracts.test.ts` | `cat-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 5/5 | PASS |
 | FR-CAT-4 | Attribute changes keep the identity (CAP-2); clauses CAT-2, CAT-2.quarantine | 4.1 (done), 4.2 (done), 4.3 (done) | 9: `CAT-2.I1`, `CAT-2.I3`, `CAT-2.ingress.f` +6 | `atdd/cat_contracts.test.ts` | `cat-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 9/9 | PASS |
 | FR-CAT-5 | Reference prices as a distinct value object (CAP-3); clauses CAT-3 | 4.4 (done) | 5: `CAT-3.I1`, `CAT-3.P2`, `CAT-3.Q1` +2 | `atdd/cat_contracts.test.ts` | `cat-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 5/5 | PASS |
-| FR-CAT-6 | Price provenance for the card detail (CAP-3); clauses CAT-3, DSC-2 | 4.4 (done), 6.3 (done), 6.4 (done) | 9: `CAT-3.I1`, `CAT-3.P2`, `CAT-3.Q1` +6 | `atdd/cat_contracts.test.ts`, `atdd/dsc_contracts.test.ts` | `cat-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 9/9 | PASS |
+| FR-CAT-6 | Price provenance for the card detail (CAP-3); clauses CAT-3, DSC-2 | 4.4 (done), 6.3 (done), 6.4 (done) | 10: `CAT-3.I1`, `CAT-3.P2`, `CAT-3.Q1` +7 | `atdd/cat_contracts.test.ts`, `atdd/dsc_contracts.test.ts` | `cat-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 10/10 | PASS |
 | FR-CAT-7 | Freshness and feed outage (CAP-3); clauses CAT-3 | 4.4 (done) | 5: `CAT-3.I1`, `CAT-3.P2`, `CAT-3.Q1` +2 | `atdd/cat_contracts.test.ts` | `cat-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 5/5 | PASS |
 | FR-CAT-8 | Official exchange rate (TRM) (CAP-3, CAP-9); clauses S-FR-CAT-8, S-FR-CAT-8.breaker | 4.4 (done), 4.6 (done) | 8: `S-FR-CAT-8.breaker.C1`, `S-FR-CAT-8.breaker.C2`, `S-FR-CAT-8.breaker.h` +5 | `atdd/cat_breaker.test.ts`, `atdd/cat_contracts.test.ts` | `cat-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | PASS |
 | FR-INV-1 | Create a card or sealed-product listing (CAP-4, CAP-5, CAP-19); clauses INV-2 | 5.1 (done), 5.3 (done) | 11: `INV-2.I1`, `INV-2.I2`, `INV-2.I4` +8 | `atdd/inv_contracts.test.ts` | `inv-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 11/11 | PASS |
@@ -122,13 +122,13 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | FR-INV-8 | Withdraw on rejection, restore on approval (CAP-5, CAP-15); clauses S-FR-INV-8 | 5.5 (done) | 2: `S-FR-INV-8.f`, `S-FR-INV-8.h` | `atdd/inv_supporting.test.ts` | `inv-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 2/2 | PASS |
 | FR-INV-9 | Edit, restock and deactivate (CAP-4); clauses S-FR-INV-9 | 5.6 (done) | 2: `S-FR-INV-9.f`, `S-FR-INV-9.h` | `atdd/inv_supporting.test.ts` | `inv-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 2/2 | PASS |
 | FR-INV-10 | Listing detail and owner view (CAP-4, CAP-28); clauses S-FR-INV-10 | 5.6 (done) | 2: `S-FR-INV-10.f`, `S-FR-INV-10.h` | `atdd/inv_supporting.test.ts` | `inv-domain.test.ts` | `gate:atdd-red:impl1` › gate | green 2/2 | PASS |
-| FR-DSC-1 | One browse query for both seller kinds (CAP-1, CAP-2); clauses DSC-3, DSC-1 | 6.1 (done), 6.2 (done), 6.4 (done) | 11: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +8 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 11/11 | PASS |
-| FR-DSC-2 | Correct geodesic distance and an inclusive boundary (CAP-1); clauses DSC-1 | 6.2 (done), 6.4 (done) | 7: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +4 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | PASS |
-| FR-DSC-3 | Unusable locations are excluded and explained (CAP-1); clauses DSC-1 | 6.2 (done), 6.4 (done) | 7: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +4 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | PASS |
-| FR-DSC-4 | Pickup is derived on read (CAP-1); clauses DSC-1 | 6.2 (done), 6.4 (done) | 7: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +4 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | PASS |
-| FR-DSC-5 | Deterministic ranking with an explanation for each row (CAP-1); clauses DSC-1 | 6.2 (done), 6.4 (done) | 7: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +4 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | PASS |
-| FR-DSC-6 | Moderation and state exclusion take effect immediately (CAP-28, CAP-1); clauses DSC-1 | 6.2 (done), 6.4 (done) | 7: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +4 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | PASS |
-| FR-DSC-7 | Card detail composition (CAP-3, CAP-2); clauses DSC-2 | 6.3 (done), 6.4 (done) | 4: `DSC-2.MEC`, `DSC-2.MEC2`, `DSC-2.P1` +1 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 4/4 | PASS |
+| FR-DSC-1 | One browse query for both seller kinds (CAP-1, CAP-2); clauses DSC-3, DSC-1 | 6.1 (done), 6.2 (done), 6.4 (done) | 12: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +9 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 12/12 | PASS |
+| FR-DSC-2 | Correct geodesic distance and an inclusive boundary (CAP-1); clauses DSC-1 | 6.2 (done), 6.4 (done) | 8: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +5 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | PASS |
+| FR-DSC-3 | Unusable locations are excluded and explained (CAP-1); clauses DSC-1 | 6.2 (done), 6.4 (done) | 8: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +5 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | PASS |
+| FR-DSC-4 | Pickup is derived on read (CAP-1); clauses DSC-1 | 6.2 (done), 6.4 (done) | 8: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +5 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | PASS |
+| FR-DSC-5 | Deterministic ranking with an explanation for each row (CAP-1); clauses DSC-1 | 6.2 (done), 6.4 (done) | 8: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +5 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | PASS |
+| FR-DSC-6 | Moderation and state exclusion take effect immediately (CAP-28, CAP-1); clauses DSC-1 | 6.2 (done), 6.4 (done) | 8: `DSC-1.I1`, `DSC-1.I2`, `DSC-1.I4` +5 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | PASS |
+| FR-DSC-7 | Card detail composition (CAP-3, CAP-2); clauses DSC-2 | 6.3 (done), 6.4 (done) | 5: `DSC-2.MEC`, `DSC-2.MEC2`, `DSC-2.P1` +2 | `atdd/dsc_contracts.test.ts` | `dsc-domain.test.ts`, `dsc.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 5/5 | PASS |
 | FR-ORD-1 | Purchase and reserve at creation (CAP-17); clauses ORD-1 | 7.1 (done), 7.3 (done) | 6: `ORD-1.I2`, `ORD-1.I4`, `ORD-1.P3` +3 | `atdd/ord_contracts.test.ts` | `ord-domain.test.ts`, `ord.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 6/6 | PASS |
 | FR-ORD-2 | Upload or replace the comprobante (CAP-20); clauses S-FR-ORD-2, S-FR-ORD-2.url | 7.1 (done) | 3: `S-FR-ORD-2.f`, `S-FR-ORD-2.h`, `S-FR-ORD-2.url.h` | `atdd/ord_supporting.test.ts` | `ord-domain.test.ts`, `ord.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 3/3 | PASS |
 | FR-ORD-3 | Buyer confirms "I paid" (CAP-20, CAP-22); clauses ORD-2 | 7.2 (done), 7.4 (done) | 7: `ORD-2.I2`, `ORD-2.MEC`, `ORD-2.P1` +4 | `atdd/ord_contracts.test.ts` | `ord-domain.test.ts`, `ord.v2.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | PASS |
@@ -227,9 +227,9 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | NFR-CAT-4 | The daily TRM job runs outside request paths | Reliability | 4.4 (done), 4.6 (done) | `S-FR-CAT-8.h`, `S-FR-CAT-8.f`, `S-FR-CAT-8.breaker.open` +3 | 8 | `atdd/cat_breaker.test.ts`, `atdd/cat_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | Green — ATDD | PASS |
 | NFR-INV-2 | a mixed race of purchases and trades gives the same result as NFR-INV-1. | Reliability | 5.2 (done), 5.4 (done), 10.3 (done) | `INV-1.I3`, `TRD-1.MEC` | 10 | `atdd/inv_contracts.test.ts`, `atdd/trd_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 10/10 | Green — ATDD | PASS |
 | NFR-INV-4 | a single reservation completes in p95 ≤ 150 ms (a bundle of 20 components in p95 | Performance | 5.1 (done), 5.2 (done), 5.3 (done), 5.4 (done) | `NFR-INV-4.reserve`, `NFR-INV-4.bundle`, `NFR-INV-4.create` | 23 | `atdd/inv_contracts.test.ts`, `nfr/inv4_latency.test.ts` | `gate:atdd-red:impl1` › gate; `gate:nfr-red:impl1` › gate | green 23/23 | Green — benchmark | PASS |
-| NFR-DSC-1 | view=listings with a 15 km area responds in p95 ≤ 1,000 ms on the §3 seed and in | Performance | 6.2 (done), 6.4 (done) | `NFR-DSC-1.seed`, `NFR-DSC-1.scale` | 9 | `atdd/dsc_contracts.test.ts`, `nfr/dsc1_latency.test.ts` | `gate:atdd-red:impl1` › gate; `gate:nfr-red:impl1` › gate | green 9/9 | Green — benchmark | PASS |
-| NFR-DSC-2 | distance error is ≤ 1 m against the haversine reference for 1,000 random Colombi | Correctness | 6.2 (done), 6.4 (done) | `DSC-1.I4` | 7 | `atdd/dsc_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | Green — ATDD | PASS |
-| NFR-DSC-3 | ordering is deterministic | Determinism | 6.2 (done), 6.4 (done) | `DSC-1.R1` | 7 | `atdd/dsc_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 7/7 | Green — ATDD | PASS |
+| NFR-DSC-1 | view=listings with a 15 km area responds in p95 ≤ 1,000 ms on the §3 seed and in | Performance | 6.2 (done), 6.4 (done) | `NFR-DSC-1.seed`, `NFR-DSC-1.scale` | 10 | `atdd/dsc_contracts.test.ts`, `nfr/dsc1_latency.test.ts` | `gate:atdd-red:impl1` › gate; `gate:nfr-red:impl1` › gate | green 10/10 | Green — benchmark | PASS |
+| NFR-DSC-2 | distance error is ≤ 1 m against the haversine reference for 1,000 random Colombi | Correctness | 6.2 (done), 6.4 (done) | `DSC-1.I4` | 8 | `atdd/dsc_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | Green — ATDD | PASS |
+| NFR-DSC-3 | ordering is deterministic | Determinism | 6.2 (done), 6.4 (done) | `DSC-1.R1` | 8 | `atdd/dsc_contracts.test.ts` | `gate:atdd-red:impl1` › gate | green 8/8 | Green — ATDD | PASS |
 | NFR-ORD-2 | order creation (including the reservation) responds in p95 ≤ 800 ms | Performance | 7.1 (done), 7.3 (done) | `NFR-ORD-2.p95` | 7 | `atdd/ord_contracts.test.ts`, `nfr/ord1_latency.test.ts` | `gate:atdd-red:impl1` › gate; `gate:nfr-red:impl1` › gate | green 7/7 | Green — benchmark, Deferred — launch | PASS (a part deferred to launch) |
 | NFR-ORD-3 | 0 funds-held states or payment-gateway calls | Security / scope | 1.4 (done), 7.1 (done) | `ORD-1.I4`, `SYS-6.R4` | 2 | `atdd/ord_contracts.test.ts`, `fitness/sys_fitness.test.ts` | `gate:atdd-red:impl1` › gate; `test:fitness:solu2` › gate | green 2/2 | Green — gate, Green — ATDD | PASS |
 | NFR-ORD-4 | the stalled-order gap is documented in UI copy | Usability | 7.5 (done) | `S-FR-ORD-10.h` | 1 | `atdd/ord_supporting.test.ts` | `gate:atdd-red:impl1` › gate | green 1/1 | Green — ATDD | PASS |
@@ -378,8 +378,8 @@ A requirement, risk or AD **passes** when it has ≥ 1 test, every story it maps
 | CAT-2 | core | FR-CAT-2, FR-CAT-4 | AD-CAT-1, AD-7, AD-8 | 9 | green 9/9 |
 | CAT-3 | core | FR-CAT-5, FR-CAT-6, FR-CAT-7 | AD-CAT-2, AD-SYS-6, AD-SYS-7 | 5 | green 5/5 |
 | DSC-3 | core | FR-DSC-1 | AD-DSC-1, AD-5 | 4 | green 4/4 |
-| DSC-1 | core | FR-DSC-1, FR-DSC-2, FR-DSC-3, FR-DSC-4, FR-DSC-5, FR-DSC-6 | AD-DSC-2, AD-5, AD-DSC-1, AD-12 | 7 | green 7/7 |
-| DSC-2 | core | FR-DSC-7, FR-CAT-6 | AD-SYS-7, AD-1, AD-DSC-2, AD-DSC-1 | 4 | green 4/4 |
+| DSC-1 | core | FR-DSC-1, FR-DSC-2, FR-DSC-3, FR-DSC-4, FR-DSC-5, FR-DSC-6 | AD-DSC-2, AD-5, AD-DSC-1, AD-12 | 8 | green 8/8 |
+| DSC-2 | core | FR-DSC-7, FR-CAT-6 | AD-SYS-7, AD-1, AD-DSC-2, AD-DSC-1 | 5 | green 5/5 |
 | INV-1 | core | FR-INV-3, FR-INV-6 | AD-6, AD-INV-1, AD-INV-2, AD-SYS-5 | 9 | green 9/9 |
 | INV-2 | core | FR-INV-1, FR-INV-4, FR-INV-7 | AD-INV-1, AD-6, AD-INV-3, AD-3 | 11 | green 11/11 |
 | INV-3 | core | FR-INV-7 | AD-SYS-2, AD-INV-3, AD-3, AD-SYS-4 | 4 | green 4/4 |

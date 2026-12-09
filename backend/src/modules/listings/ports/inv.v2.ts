@@ -109,6 +109,11 @@ export interface ListingDetailRow extends ListingHeader {
   openToTrade: boolean;
   paused: boolean;
   hiddenReason: string | null;
+  /** The single listing's unit condition; null for a bundle. */
+  unitCondition: Condition | null;
+  description: string;
+  /** A bundle's components in catalog-entry order; null for a single listing. */
+  components: { catalogEntryId: CuidId; condition: Condition; perBundleQty: number }[] | null;
   withdrawn: boolean;
   deactivated: boolean;
   hidden: boolean;

@@ -150,10 +150,12 @@ describe('IdnServiceV2.getSellerKinds / getReviewTarget', () => {
     await individualSeller(db, id('valentina'));
     await user(db, { id: id('camila') });
     const { sellers } = await idn().getSellerKinds({ userIds: [id('valentina'), id('nobody'), id('andres'), id('valentina'), id('camila')] });
+    // Each row also carries the name and the account's age, for the seller badge (BL-86).
+    const since = expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/);
     expect(sellers).toEqual([
-      { userId: id('valentina'), sellerKind: 'individual', verified: false },
-      { userId: id('andres'), sellerKind: 'business', verified: true },
-      { userId: id('camila'), sellerKind: 'none', verified: false },
+      { userId: id('valentina'), sellerKind: 'individual', verified: false, displayName: `Vendedor ${id('valentina').slice(0, 6)}`, memberSince: since },
+      { userId: id('andres'), sellerKind: 'business', verified: true, displayName: expect.any(String), memberSince: since },
+      { userId: id('camila'), sellerKind: 'none', verified: false, displayName: id('camila'), memberSince: since },
     ]);
   });
 
@@ -183,8 +185,8 @@ describe('IdnServiceV2.getContactCard / getDisplayNames', () => {
     await user(db, { id: id('camila') });
     const { names } = await idn().getDisplayNames({ userIds: [id('camila'), id('nobody'), id('valentina'), id('camila')] });
     expect(names).toEqual([
-      { userId: id('camila'), displayName: id('camila') },
-      { userId: id('valentina'), displayName: `Vendedor ${id('valentina').slice(0, 6)}` },
+      { userId: id('camila'), displayName: id('camila'), memberSince: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) },
+      { userId: id('valentina'), displayName: `Vendedor ${id('valentina').slice(0, 6)}`, memberSince: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) },
     ]);
   });
 });
@@ -214,5 +216,63 @@ describe('completeIndividualProfile — free text (contracts.md §0.3, decision 
     expect(codeOf(error)).toBe('RequestValidationFailed');
     expect((error as { citations: { inputs: { field: string } }[] }).citations.map((c) => c.inputs.field)).toEqual(['displayName', 'defaultMeetingPoint.city']);
     expect(await rows(db, 'User', `"sellerTrack" IS NOT NULL`)).toEqual([]);
+  });
+});
+
+describe('IdnServiceV2 — the individual profile, read and edited (BL-53, BL-59, decision log Impl-2 #77)', () => {
+  const edit = { displayName: 'Valentina R.', contactPhone: '311 555 0101', phoneSharingConsent: true as const, phoneSharingConsentVersion: 'phone-v2', defaultMeetingPoint: { lat: 4.8133, lng: -75.6961, city: 'Pereira' } };
+
+  it('a caller with no profile reads null', async () => {
+    await user(db, { id: id('camila') });
+    expect(await idn().getIndividualProfile({ userId: id('camila') })).toEqual({ profile: null });
+  });
+
+  it('a seller reads their own profile, phone included, to prefill the form', async () => {
+    await individualSeller(db, id('valentina'));
+    expect(await idn().getIndividualProfile({ userId: id('valentina') })).toEqual({ profile: {
+      displayName: `Vendedor ${id('valentina').slice(0, 6)}`, contactPhoneE164: '+573001234567', phoneSharingConsentVersion: 'phone-v1',
+      defaultMeetingPoint: { lat: 4.711, lng: -74.0721, city: 'Bogotá' }, completedAt: T0, updatedAt: T0,
+    } });
+  });
+
+  it('an edit writes every field, the typed phone as +57, consents again, and audits the changed fields without the phone', async () => {
+    await individualSeller(db, id('valentina'));
+    const { profile } = await idn().updateIndividualProfile({ userId: id('valentina'), ...edit });
+    expect(profile).toMatchObject({ displayName: 'Valentina R.', contactPhoneE164: '+573115550101', phoneSharingConsentVersion: 'phone-v2', defaultMeetingPoint: { lat: 4.8133, lng: -75.6961, city: 'Pereira' }, completedAt: T0 });
+    const [row] = await rows(db, 'IndividualSellerProfile', '"userId" = $1', [id('valentina')]);
+    expect(new Date(row!.phoneSharingConsentAt as string).toISOString()).toBe(T0);
+    const audits = await rows(db, 'audit_events', `action = 'identity.individualProfile.updated'`);
+    expect(audits).toHaveLength(1);
+    expect(audits[0]!.data).toEqual({ nameChanged: true, phoneChanged: true, meetingPointChanged: true });
+    expect(JSON.stringify(audits)).not.toContain('5550101');
+    expect(await rows(db, 'User', 'id = $1', [id('valentina')])).toMatchObject([{ sellerTrack: 'individual' }]);
+  });
+
+  it('a caller with no profile is IndividualSellerProfileIncomplete and nothing is written', async () => {
+    await user(db, { id: id('camila') });
+    const error = await caught(() => idn().updateIndividualProfile({ userId: id('camila'), ...edit }));
+    expect(codeOf(error)).toBe('IndividualSellerProfileIncomplete');
+    expect(await db.counts(['IndividualSellerProfile', 'audit_events'])).toEqual({ IndividualSellerProfile: 0, audit_events: 0 });
+  });
+
+  it('a phone that is not a Colombian mobile is RequestValidationFailed on contactPhone, on the edit and on the first profile', async () => {
+    await individualSeller(db, id('valentina'));
+    await user(db, { id: id('camila') });
+    for (const call of [
+      () => idn().updateIndividualProfile({ userId: id('valentina'), ...edit, contactPhone: '601 123 4567' }),
+      () => idn().completeIndividualProfile({ userId: id('camila'), ...edit, contactPhone: '+1 300 123 4567' }),
+    ]) {
+      const error = await caught(call);
+      expect(codeOf(error)).toBe('RequestValidationFailed');
+      expect((error as { citations: { inputs: { field: string } }[] }).citations.map((c) => c.inputs.field)).toEqual(['contactPhone']);
+    }
+    expect(await rows(db, 'IndividualSellerProfile', '"userId" = $1', [id('valentina')])).toMatchObject([{ contactPhoneE164: '+573001234567' }]);
+    expect(await rows(db, 'User', 'id = $1', [id('camila')])).toMatchObject([{ sellerTrack: null }]);
+  });
+
+  it('the first profile stores a phone typed without the prefix as +57', async () => {
+    await user(db, { id: id('camila') });
+    await idn().completeIndividualProfile({ userId: id('camila'), ...edit });
+    expect(await rows(db, 'IndividualSellerProfile', '"userId" = $1', [id('camila')])).toMatchObject([{ contactPhoneE164: '+573115550101' }]);
   });
 });

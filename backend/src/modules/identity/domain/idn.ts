@@ -155,3 +155,15 @@ function listingEligibility(sellerTrack: SellerTrack | null, status: Application
   if (status === 'Rejected') return { allowed: false, refusal: 'SellerNotVerified' };
   return { allowed: true, listingKind: 'business', verified: status === 'Approved', notice: status === 'Pending' ? 'ListingUnverified' : null };
 }
+
+/**
+ * BL-59 (decision log Impl-2 #77): a Colombian mobile as a person types it, to the stored +573XXXXXXXXX. Spaces,
+ * dashes, dots and brackets are dropped; a leading 57 (with or without +) is the country code. What is left must be
+ * ten digits starting with 3, else null.
+ */
+export function normalizeMobilePhone(raw: string): string | null {
+  let digits = raw.replace(/[^0-9]/g, '');
+  if (digits.length === 12 && digits.startsWith('57')) digits = digits.slice(2);
+  else if (raw.trim().startsWith('+')) return null;
+  return /^3[0-9]{9}$/.test(digits) ? `+57${digits}` : null;
+}

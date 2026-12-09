@@ -127,7 +127,7 @@ export default {
         {
           title: 'Complete the individual-seller profile and claim the track', kind: 'Core',
           as: 'As Valentina, a new user, I want to complete my individual-seller profile once, so that my account becomes an individual seller and my phone is kept only in the profile.',
-          ops: ['IDN-1', 'IDN-1.ingress'], tests: ['IDN-1.Q1', 'IDN-1.ingress.h', 'IDN-1.ingress.f'], depends: ['1.1', '1.2'],
+          ops: ['IDN-1', 'IDN-1.ingress', 'IDN-1.profile', 'IDN-1.edit'], tests: ['IDN-1.Q1', 'IDN-1.ingress.h', 'IDN-1.ingress.f'], depends: ['1.1', '1.2'],
           happy: ['Valentina has no seller track.', 'she completes the profile with phone `+573001234567`, the sharing consent and a Bogotá meeting point.', '`"User".sellerTrack = \'individual\'`, one profile row holds the phone, and one audit row is written without it.'],
           failure: ['Valentina already completed her profile.', 'she submits it again.', '`IndividualSellerProfileAlreadyComplete` (409), and one profile row remains.'],
         },
@@ -331,14 +331,14 @@ export default {
         {
           title: 'Search listings by area with an explained ranking', kind: 'Core',
           as: 'As Camila, I want listings within my area ranked by distance, price and id, each explained, so that I can trust the order.',
-          ops: ['DSC-1'], tests: ['DSC-1.Q1', 'DSC-1.I1', 'DSC-1.I2', 'DSC-1.I4', 'DSC-1.R1', 'NFR-DSC-1.seed', 'NFR-DSC-1.scale'], depends: ['6.1', '5.1', '4.5', '2.5'],
+          ops: ['DSC-1'], tests: ['DSC-1.Q1', 'DSC-1.I1', 'DSC-1.I2', 'DSC-1.I4', 'DSC-1.QA66', 'DSC-1.R1', 'NFR-DSC-1.seed', 'NFR-DSC-1.scale'], depends: ['6.1', '5.1', '4.5', '2.5'],
           happy: ['business and individual listings around Bogotá.', 'Camila searches 15 km.', 'both seller kinds come back together, ranked by distance, then price, then id, each citing FR-DSC-5 with its distance; the SQL distance matches haversine within 1 m.'],
           failure: ['one listing is hidden, and 10 identical searches run concurrently.', 'the searches run.', 'the hidden listing never appears, and the 10 results are byte-identical.'],
         },
         {
           title: 'Show a card\'s detail at the area boundaries', kind: 'MEC',
           as: 'As Camila, I want a card\'s detail to include exactly the listings inside my radius, and still show the card when none are, so that boundary listings are never lost (Annex A MEC, R-04).',
-          ops: ['DSC-2'], tests: ['DSC-2.Q1', 'DSC-2.MEC', 'DSC-2.MEC2'], depends: ['6.2', '4.4'],
+          ops: ['DSC-2'], tests: ['DSC-2.Q1', 'DSC-2.MEC', 'DSC-2.MEC2', 'DSC-2.QA58'], depends: ['6.2', '4.4'],
           happy: ['a card with listings near Bogotá.', 'Camila opens its detail.', 'exactly three neighbour calls are made, and the listing price, the reference price and the last transaction stay separate.'],
           failure: ['listings at 15.0000 km and 15.0002 km with radius 15, one at 4.99 km with radius 5, one with no coordinates, and an entry whose every listing is outside the area.', 'the detail is read.', '15.0002 km is excluded, 15.0000 km and 4.99 km are included, the missing coordinates are counted, and the out-of-area entry is still returned with no listing price.'],
         },

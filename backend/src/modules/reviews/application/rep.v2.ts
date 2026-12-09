@@ -307,13 +307,15 @@ export class RepServiceV2 implements RepV2UseCases {
     const { repo, transactions, identity, clock } = this.deps;
     const now = clock.now().toISOString();
     return transactions.run(async (tx) => {
-      const kind = reviewableKind(await identity.getReviewTarget({ userId }));
+      const target = await identity.getReviewTarget({ userId });
+      const kind = reviewableKind(target);
       if (kind === null) return targetNotFound();
       const { names } = await identity.getDisplayNames({ userIds: [userId] });
+      const name = names.find((n) => n.userId === userId);
       const totals = (await repo.visibleReviewTotals(tx, [userId]))[0];
       const rows = await repo.visibleReviewPage(tx, userId, { offset: (page - 1) * PROFILE_PAGE, limit: PROFILE_PAGE + 1 });
       return {
-        seller: { userId, kind, displayName: names.find((n) => n.userId === userId)?.displayName ?? null },
+        seller: { userId, kind, displayName: name?.displayName ?? null, verified: kind === 'business' && target.verified, memberSince: name?.memberSince ?? null },
         aggregate: aggregateOf(userId, totals, now),
         reviews: rows.slice(0, PROFILE_PAGE),
         hasMore: rows.length > PROFILE_PAGE,
