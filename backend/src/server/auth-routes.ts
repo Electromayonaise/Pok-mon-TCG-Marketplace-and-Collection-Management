@@ -7,6 +7,9 @@
 //     are removed before Better Auth reads the body, and every forwarded attempt is counted.
 //   - `POST /sign-in/email`: the account and IP limits before the password is checked, so the
 //     11th attempt is refused even with the right password; a 401 records one row per known key.
+//   - `POST /request-password-reset` and `POST /send-verification-email` (QA 2026-12, BL-32, BL-33; decision log
+//     Impl-2 #77): the `mailRequest` limits, per address HMAC and per IP, before Better Auth runs; every forwarded
+//     request is counted, known account or not, so neither the answer nor a refusal tells whether the account exists.
 // A refusal of this guard is the platform's `{ error: ErrorBody }`; Better Auth's own answers pass through.
 import type { CheckAuthThrottleRequest, CheckAuthThrottleResponse } from '../modules/identity/index.js';
 import { CURRENT_CONSENT_VERSION } from '../modules/identity/index.js';
@@ -20,7 +23,7 @@ import { toErrorBody } from './trpc/errors.js';
 /** What the guard asks identity (AD-11: identity owns `"AuthThrottleEvent"` and raises `AuthRateLimited`). */
 export interface AuthGuard {
   checkAuthThrottle(input: CheckAuthThrottleRequest): Promise<CheckAuthThrottleResponse>;
-  recordAuthThrottleEvent(input: { scope: 'signInFail' | 'signUp'; accountId: CuidId | null; ipHmac: string | null }): Promise<void>;
+  recordAuthThrottleEvent(input: { scope: CheckAuthThrottleRequest['scope']; accountId: CuidId | null; ipHmac: string | null; addressHmac?: string | null }): Promise<void>;
   accountIdForEmail(email: string): Promise<CuidId | null>;
 }
 
@@ -29,13 +32,19 @@ export interface AuthRouteDeps {
   guard: AuthGuard;
   clock: Clock;
   ipHmacOf: (headers: Headers) => string | null;
+  /** The HMAC of the email a mail request names; absent or null skips the per-address limit. */
+  addressHmacOf?: (email: string) => string | null;
 }
+
+const MAIL_REQUESTS = new Set(['/request-password-reset', '/send-verification-email']);
 
 /** Serves one `/api/auth/*` request: sign-up and sign-in pass the consent check and the throttle. */
 export async function serveAuth(req: Request, deps: AuthRouteDeps): Promise<Response> {
   const path = new URL(req.url).pathname.replace(/^.*\/api\/auth/, '');
-  if (req.method !== 'POST' || (path !== '/sign-up/email' && path !== '/sign-in/email')) return deps.auth.handler(req);
+  const guarded = path === '/sign-up/email' || path === '/sign-in/email' || MAIL_REQUESTS.has(path);
+  if (req.method !== 'POST' || !guarded) return deps.auth.handler(req);
   try {
+    if (MAIL_REQUESTS.has(path)) return await mailRequest(req, deps);
     return path === '/sign-up/email' ? await signUp(req, deps) : await signIn(req, deps);
   } catch (error) {
     const body = toErrorBody(error, deps.clock.now());
@@ -72,5 +81,15 @@ async function signIn(req: Request, { auth, guard, ipHmacOf }: AuthRouteDeps): P
   if (accountId !== null || ipHmac !== null) await guard.checkAuthThrottle({ scope: 'signInFail', accountId, ipHmac });
   const res = await auth.handler(req);
   if (res.status === 401) await guard.recordAuthThrottleEvent({ scope: 'signInFail', accountId, ipHmac });
+  return res;
+}
+
+async function mailRequest(req: Request, { auth, guard, ipHmacOf, addressHmacOf }: AuthRouteDeps): Promise<Response> {
+  const { email } = await jsonBody(req);
+  const addressHmac = typeof email === 'string' ? (addressHmacOf?.(email) ?? null) : null;
+  const ipHmac = ipHmacOf(req.headers);
+  if (addressHmac !== null || ipHmac !== null) await guard.checkAuthThrottle({ scope: 'mailRequest', accountId: null, ipHmac, addressHmac });
+  const res = await auth.handler(req);
+  await guard.recordAuthThrottleEvent({ scope: 'mailRequest', accountId: null, ipHmac, addressHmac });
   return res;
 }

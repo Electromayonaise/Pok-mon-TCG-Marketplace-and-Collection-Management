@@ -42,4 +42,16 @@ describe('BrevoEmailSender', () => {
     expect(parseSender('TEZG')).toBeNull();
     expect(() => new BrevoEmailSender({ apiKey: 'k', from: 'TEZG' })).toThrow(/brevo sender/);
   });
+
+  it('posts the es-CO password reset message, which says the link works once for an hour (QA 2026-12, BL-32)', async () => {
+    const bodies: Record<string, string>[] = [];
+    const fetch = (async (_url: string | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init!.body)));
+      return Response.json({}, { status: 201 });
+    }) as typeof globalThis.fetch;
+    await new BrevoEmailSender({ apiKey: 'xkeysib-test', from: 'TEZG <tezg.app@example.com>', fetch }).sendPasswordResetEmail({ to: 'camila@example.com', url: 'https://tezg.co/api/auth/reset-password/t?callbackURL=x' });
+    expect(bodies[0]!['subject']).toBe('Cambia tu contraseña de TEZG');
+    expect(bodies[0]!['textContent']).toContain('https://tezg.co/api/auth/reset-password/t?callbackURL=x');
+    expect(bodies[0]!['textContent']).toContain('una sola vez durante una hora');
+  });
 });

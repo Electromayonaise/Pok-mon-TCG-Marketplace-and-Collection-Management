@@ -241,13 +241,13 @@ export class IdnServiceV2 implements IdnV2UseCases {
    * S-FR-IDN-7.throttle: counts `"AuthThrottleEvent"` rows per key in `(now − window, now]`
    * (AD-IDN-3 rule 3). The citation carries the limit and `retryAt`, never the keys. Zero writes.
    */
-  async checkAuthThrottle({ scope, accountId, ipHmac }: CheckAuthThrottleRequest): Promise<CheckAuthThrottleResponse> {
+  async checkAuthThrottle({ scope, accountId, ipHmac, addressHmac = null }: CheckAuthThrottleRequest): Promise<CheckAuthThrottleResponse> {
     const now = this.deps.clock.now();
     const until = now.toISOString();
     const checks = await this.reading(async (tx) => {
       const found: { limit: AuthThrottleLimit; cutoff: IsoInstant | null }[] = [];
       for (const limit of AUTH_THROTTLE_LIMITS[scope]) {
-        const key = limit.key === 'account' ? accountId : ipHmac;
+        const key = limit.key === 'account' ? accountId : limit.key === 'address' ? addressHmac : ipHmac;
         if (key === null) continue;
         const since = new Date(now.getTime() - limit.windowMs).toISOString();
         found.push({ limit, cutoff: await this.deps.repo.readThrottleCutoff(tx, { scope, key, since, until, limit: limit.limit }) });
@@ -335,14 +335,15 @@ export class IdnServiceV2 implements IdnV2UseCases {
   }
 
   /**
-   * S-FR-IDN-7 Q (Story 2.6): one `"AuthThrottleEvent"` per known key of a failed sign-in or a sign-up,
-   * the account id and/or the caller's `ipHmac`, never `''` (AD-IDN-3 rules 3–4). A request with neither writes nothing.
+   * S-FR-IDN-7 Q (Story 2.6): one `"AuthThrottleEvent"` per known key of a failed sign-in, a sign-up or a mail request,
+   * the account id, the caller's `ipHmac` and/or the `addressHmac`, never `''` (AD-IDN-3 rules 3–4). A request with
+   * none writes nothing.
    */
-  async recordAuthThrottleEvent({ scope, accountId, ipHmac }: { scope: 'signInFail' | 'signUp'; accountId: CuidId | null; ipHmac: string | null }): Promise<void> {
+  async recordAuthThrottleEvent({ scope, accountId, ipHmac, addressHmac = null }: { scope: CheckAuthThrottleRequest['scope']; accountId: CuidId | null; ipHmac: string | null; addressHmac?: string | null }): Promise<void> {
     const { repo, transactions, clock, ids } = this.deps;
     // Deferred from the Epic 2 review: the clock's millisecond instant, so `retryAt` frees the key on time.
     const createdAt = clock.now().toISOString();
-    const keys = [accountId, ipHmac].filter((key): key is string => key !== null && key !== '');
+    const keys = [accountId, ipHmac, addressHmac].filter((key): key is string => key !== null && key !== '');
     if (keys.length === 0) return;
     await transactions.run(async (tx) => {
       for (const key of keys) await repo.insertThrottleEvent(tx, { id: ids.next(), scope, key, createdAt });

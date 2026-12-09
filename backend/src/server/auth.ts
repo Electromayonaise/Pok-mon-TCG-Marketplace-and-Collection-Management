@@ -7,6 +7,8 @@
 //   - the user insert carries `signupConsentAt` (the Clock) and `signupConsentVersion` (rule 1);
 //     the guard in auth-routes.ts refuses a sign-up without consent before it gets here;
 //   - Better Auth's own rate limiter is off: the AD-IDN-3 throttle in the guard replaces it.
+// QA 2026-12 (decision log Impl-2 #77): opening the verification link signs the person in (BL-33), and a forgotten
+// password is reset by a one-time link by email (BL-32); the guard throttles both kinds of mail request.
 // The app's instance is built in app/_server/runtime.ts, which owns the system clock (AD-SYS-6).
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { betterAuth } from 'better-auth';
@@ -20,7 +22,11 @@ import type { Clock } from '../shared-kernel/ports.js';
 /** No mail provider is chosen yet (launch checklist): a sign-up fails as NotImplemented, never silently. */
 export const UNWIRED_EMAIL: EmailSender = {
   sendVerificationEmail: async () => { throw new NotImplementedError('email.sendVerificationEmail'); },
+  sendPasswordResetEmail: async () => { throw new NotImplementedError('email.sendPasswordResetEmail'); },
 };
+
+/** BL-32: how long a password reset link works, in seconds. */
+export const RESET_LINK_SECONDS = 60 * 60;
 
 /** FR-IDN-7: the shortest password Better Auth accepts. */
 export const MIN_PASSWORD_LENGTH = 10;
@@ -58,9 +64,17 @@ export function createAuth({ prisma, secret, baseUrl, clock, email = UNWIRED_EMA
     secret,
     baseURL: baseUrl,
     database: prismaAdapter(withoutSessionIp(prisma), { provider: 'postgresql' }),
-    emailAndPassword: { enabled: true, requireEmailVerification: false, autoSignIn: false, minPasswordLength: MIN_PASSWORD_LENGTH },
+    emailAndPassword: {
+      enabled: true, requireEmailVerification: false, autoSignIn: false, minPasswordLength: MIN_PASSWORD_LENGTH,
+      // BL-32: a reset link works for an hour, once; setting the new password ends every open session of the account.
+      sendResetPassword: async ({ user, url }) => email.sendPasswordResetEmail({ to: user.email, url }),
+      resetPasswordTokenExpiresIn: RESET_LINK_SECONDS,
+      revokeSessionsOnPasswordReset: true,
+    },
     emailVerification: {
       sendOnSignUp: true,
+      // BL-33: opening the link signs the person in, so they land in their account rather than at a sign-in form.
+      autoSignInAfterVerification: true,
       sendVerificationEmail: async ({ user, url }) => email.sendVerificationEmail({ to: user.email, url }),
     },
     user: {

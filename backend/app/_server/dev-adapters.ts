@@ -84,10 +84,13 @@ export const passThroughScanner: MalwareScanner = {
   scan: async (bytes, declared) => (MAGIC[declared].every((b, i) => bytes[i] === b) ? { verdict: 'clean', sanitized: null } : { verdict: 'rejected', cause: 'scanner' }),
 };
 
-/** Prints the verification link to the server console instead of sending mail. Development only. */
+/** Prints the verification and password reset links to the server console instead of sending mail. Development only. */
 export const consoleEmailSender: EmailSender = {
   sendVerificationEmail: async ({ to, url }) => {
     console.log(`[dev-mail] Verification link for ${to}: ${url}`);
+  },
+  sendPasswordResetEmail: async ({ to, url }) => {
+    console.log(`[dev-mail] Password reset link for ${to}: ${url}`);
   },
 };
 

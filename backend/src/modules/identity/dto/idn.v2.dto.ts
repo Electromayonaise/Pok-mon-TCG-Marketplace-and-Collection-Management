@@ -72,10 +72,12 @@ export interface GetReviewTargetResponse { kind: 'business' | 'individual' | 'no
 export interface RequireCanBuyRequest { userId: CuidId }
 export interface RequireCanBuyResponse { canBuy: true; decision: ExplanationDTO }
 export interface CheckAuthThrottleRequest {
-  scope: 'signInFail' | 'signUp';
+  scope: 'signInFail' | 'signUp' | 'mailRequest';
   accountId: CuidId | null;
   /** HMAC-SHA256 of the caller IP (S-7), 64 hex chars, or null when the request names no IP (its limit is then skipped). Never a raw IP, never `''`. */
   ipHmac: string | null;
+  /** `mailRequest` only (decision log Impl-2 #77): HMAC-SHA256 of the lower-cased email the request names, 64 hex chars. */
+  addressHmac?: string | null;
 }
 export interface CheckAuthThrottleResponse { allowed: true }
 

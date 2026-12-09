@@ -22,6 +22,17 @@ function normalizeIp(raw: string): string {
   return mapped ? mapped[1]! : ip;
 }
 
+/**
+ * The email a mail request names as a 64-hex HMAC under `key` (decision log Impl-2 #77): trimmed, lower-cased, and
+ * kept apart from IP HMACs by a prefix. Null for an empty address.
+ */
+export function addressHmac(key: string): (email: string) => string | null {
+  return (email) => {
+    const address = email.trim().toLowerCase();
+    return address === '' ? null : createHmac('sha256', key).update(`address:${address}`).digest('hex');
+  };
+}
+
 /** The request's caller IP as a 64-hex HMAC under `key`, or null. */
 export function requestIpHmac(key: string): (headers: Headers) => string | null {
   return (headers) => {

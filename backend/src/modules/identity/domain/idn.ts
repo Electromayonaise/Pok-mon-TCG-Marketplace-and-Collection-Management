@@ -108,21 +108,29 @@ export function deriveCapabilities(facts: CapabilityFacts): DerivedCapabilities 
   };
 }
 
-export type AuthThrottleScope = 'signInFail' | 'signUp';
+/** `mailRequest`: a password reset or another verification link (QA 2026-12, BL-32, BL-33; decision log Impl-2 #77). */
+export type AuthThrottleScope = 'signInFail' | 'signUp' | 'mailRequest';
 
-/** One OQ-11 limit: at most `limit` rows on the `key` within `windowMs`. */
+/**
+ * One OQ-11 limit: at most `limit` rows on the `key` within `windowMs`. `address` is the HMAC of the email a mail
+ * request names, known account or not, so a refusal never tells whether the account exists.
+ */
 export interface AuthThrottleLimit {
-  key: 'account' | 'ip';
+  key: 'account' | 'ip' | 'address';
   limit: number;
   windowMs: number;
 }
 
 const MINUTE = 60_000;
 
-/** AD-IDN-3 rule 3: 10 failed sign-ins per account and 30 per IP in 15 min; 5 sign-ups per IP in 1 h. */
+/**
+ * AD-IDN-3 rule 3: 10 failed sign-ins per account and 30 per IP in 15 min; 5 sign-ups per IP in 1 h. Mail requests
+ * (decision log Impl-2 #77): 3 per address and 10 per IP in 1 h.
+ */
 export const AUTH_THROTTLE_LIMITS: Record<AuthThrottleScope, readonly AuthThrottleLimit[]> = {
   signInFail: [{ key: 'account', limit: 10, windowMs: 15 * MINUTE }, { key: 'ip', limit: 30, windowMs: 15 * MINUTE }],
   signUp: [{ key: 'ip', limit: 5, windowMs: 60 * MINUTE }],
+  mailRequest: [{ key: 'address', limit: 3, windowMs: 60 * MINUTE }, { key: 'ip', limit: 10, windowMs: 60 * MINUTE }],
 };
 
 /**

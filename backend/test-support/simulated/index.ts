@@ -239,9 +239,17 @@ export class CapturingEmailSender implements EmailSender {
   readonly sent: { to: string; url: string }[] = [];
   down = false;
 
+  /** The password reset links, apart from `sent` (QA 2026-12, BL-32). */
+  readonly resets: { to: string; url: string }[] = [];
+
   async sendVerificationEmail(message: { to: string; url: string }): Promise<void> {
     if (this.down) throw new Error('email provider unavailable');
     this.sent.push(message);
+  }
+
+  async sendPasswordResetEmail(message: { to: string; url: string }): Promise<void> {
+    if (this.down) throw new Error('email provider unavailable');
+    this.resets.push(message);
   }
 }
 

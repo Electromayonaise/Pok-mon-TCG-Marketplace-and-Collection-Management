@@ -3,7 +3,7 @@
 // domain. One POST per message with the verification link; the address and the URL carry the one-time token, so neither
 // is ever logged, and a failure says only the status Brevo answered.
 import type { EmailSender } from '../../shared-kernel/external.js';
-import { verificationMessage } from './resend-email.js';
+import { passwordResetMessage, verificationMessage } from './resend-email.js';
 
 export interface BrevoOptions {
   apiKey: string;
@@ -32,9 +32,16 @@ export class BrevoEmailSender implements EmailSender {
   }
 
   async sendVerificationEmail({ to, url }: { to: string; url: string }): Promise<void> {
+    await this.send(to, verificationMessage(url));
+  }
+
+  async sendPasswordResetEmail({ to, url }: { to: string; url: string }): Promise<void> {
+    await this.send(to, passwordResetMessage(url));
+  }
+
+  private async send(to: string, { subject, text, html }: { subject: string; text: string; html: string }): Promise<void> {
     const fetchImpl = this.options.fetch ?? globalThis.fetch;
     const base = (this.options.baseUrl ?? 'https://api.brevo.com/v3').replace(/\/$/, '');
-    const { subject, text, html } = verificationMessage(url);
     let response: Response;
     try {
       response = await fetchImpl(`${base}/smtp/email`, {

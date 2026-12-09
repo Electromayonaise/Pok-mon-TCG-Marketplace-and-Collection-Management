@@ -32,6 +32,7 @@ function guarded(o: { emailWired?: boolean; status?: number; limited?: boolean; 
   const deps = {
     auth: { handler, emailWired: o.emailWired ?? true } as unknown as Pick<Auth, 'handler' | 'emailWired'>,
     guard, clock: new VirtualClock(), ipHmacOf: () => (o.ipHmac === undefined ? 'hmac-of-ip' : o.ipHmac),
+    addressHmacOf: (email: string) => (email.trim() === '' ? null : `hmac-of-${email.trim().toLowerCase()}`),
   };
   const send = async (path: string, body: unknown, method = 'POST') => {
     const text = typeof body === 'string' ? body : JSON.stringify(body);
@@ -126,5 +127,32 @@ describe('serveAuth — sign-in (AD-IDN-3 rules 3–4)', () => {
     expect(seen).toHaveLength(2);
     const none = keys('signInFail', null, null);
     expect(calls).toEqual([`record:${none}`, `record:${none}`]);
+  });
+});
+
+describe('serveAuth — mail requests (QA 2026-12, BL-32, BL-33; decision log Impl-2 #77)', () => {
+  const mail = (addressHmac: string | null, ipHmac: string | null) => JSON.stringify({ scope: 'mailRequest', accountId: null, ipHmac, addressHmac });
+
+  it('a reset request and a verification resend are checked per address HMAC and IP, forwarded whole, then counted once; no account is looked up', async () => {
+    const { seen, calls, send } = guarded();
+    expect((await send('/request-password-reset', { email: ' Camila@Example.co ', redirectTo: `${BASE}/restablecer` })).status).toBe(200);
+    expect((await send('/send-verification-email', { email: 'nadie@example.co' })).status).toBe(200);
+    expect(seen.map((s) => s.path)).toEqual(['/api/auth/request-password-reset', '/api/auth/send-verification-email']);
+    expect(JSON.parse(seen[0]!.body)).toEqual({ email: ' Camila@Example.co ', redirectTo: `${BASE}/restablecer` });
+    const known = mail('hmac-of-camila@example.co', 'hmac-of-ip');
+    const unknown = mail('hmac-of-nadie@example.co', 'hmac-of-ip');
+    expect(calls).toEqual([`check:${known}`, `record:${known}`, `check:${unknown}`, `record:${unknown}`]);
+  });
+
+  it('a throttled request is 429 AuthRateLimited and reaches nothing; with neither key it is forwarded unchecked', async () => {
+    const limited = guarded({ limited: true });
+    const refused = await limited.send('/request-password-reset', { email: 'camila@example.co' });
+    expect(refused.status).toBe(429);
+    expect(refused.json.error?.code).toBe('AuthRateLimited');
+    expect(limited.seen).toEqual([]);
+    const bare = guarded({ ipHmac: null });
+    await bare.send('/request-password-reset', { email: 7 });
+    expect(bare.seen).toHaveLength(1);
+    expect(bare.calls).toEqual([`record:${mail(null, null)}`]);
   });
 });

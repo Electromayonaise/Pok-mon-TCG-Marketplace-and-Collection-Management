@@ -87,6 +87,8 @@ export interface EurRateSource {
  */
 export interface EmailSender {
   sendVerificationEmail(message: { to: string; url: string }): Promise<void>;
+  /** The link that sets a new password (QA 2026-12, BL-32). It carries a one-time token: never logged. */
+  sendPasswordResetEmail(message: { to: string; url: string }): Promise<void>;
 }
 
 /** ADD-§7: the one domain path for top-up decisions. V1 binds the admin action; v2 a webhook. */

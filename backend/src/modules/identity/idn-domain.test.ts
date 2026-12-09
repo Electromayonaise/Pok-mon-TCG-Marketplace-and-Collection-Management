@@ -29,10 +29,11 @@ describe('claimRefusal (IDN-1 Q-fail)', () => {
 describe('throttleRefusal (AD-IDN-3 rule 3, Story 2.6)', () => {
   const [account, ip] = AUTH_THROTTLE_LIMITS.signInFail as readonly [(typeof AUTH_THROTTLE_LIMITS.signInFail)[number], (typeof AUTH_THROTTLE_LIMITS.signInFail)[number]];
 
-  it('the limits are 10 failed sign-ins per account and 30 per IP in 15 minutes, and 5 sign-ups per IP in an hour', () => {
+  it('the limits are 10 failed sign-ins per account and 30 per IP in 15 minutes, 5 sign-ups per IP in an hour, and 3 mail requests per address and 10 per IP in an hour', () => {
     expect(AUTH_THROTTLE_LIMITS).toEqual({
       signInFail: [{ key: 'account', limit: 10, windowMs: 900_000 }, { key: 'ip', limit: 30, windowMs: 900_000 }],
       signUp: [{ key: 'ip', limit: 5, windowMs: 3_600_000 }],
+      mailRequest: [{ key: 'address', limit: 3, windowMs: 3_600_000 }, { key: 'ip', limit: 10, windowMs: 3_600_000 }],
     });
   });
 

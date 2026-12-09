@@ -23,7 +23,7 @@ import { PgOutboxV2 } from '../shared-kernel/infra/pg-outbox.js';
 import { PgTransactionRunner } from '../shared-kernel/infra/pg-transactions.js';
 import type { Clock } from '../shared-kernel/ports.js';
 import { oneRepository } from '../shared-kernel/repositories.js';
-import { requestIpHmac } from './ip-hmac.js';
+import { addressHmac, requestIpHmac } from './ip-hmac.js';
 import { JOB_TRIGGERS, JobRunner, type JobWork } from '../shared-kernel/jobs.js';
 import { PgJobLocks, PgJobRunRepository } from '../shared-kernel/infra/pg-jobs.js';
 import type { Logger } from '../shared-kernel/regulated.js';
@@ -363,6 +363,7 @@ export function compose({
   const runner = new JobRunner({ repo: new PgJobRunRepository(), locks: new PgJobLocks(pool), transactions, clock, ids, ...(log ? { log } : {}) });
   const identity = new IdentityGateV2({ sessions, repo, transactions, idn });
   const ipHmac = ipHmacKey ? requestIpHmac(ipHmacKey) : () => null;
+  const addressHmacOf = ipHmacKey ? addressHmac(ipHmacKey) : () => null;
   const authGuard: AuthGuard = {
     checkAuthThrottle: (input) => idn.checkAuthThrottle(input),
     recordAuthThrottleEvent: (input) => idn.recordAuthThrottleEvent(input),
@@ -375,7 +376,7 @@ export function compose({
     /** `/api/auth/*` (Story 2.6). */
     auth: (req: Request) => {
       if (!auth) throw new UnexpectedError('compose: no Better Auth instance for /api/auth');
-      return serveAuth(req, { auth, guard: authGuard, clock, ipHmacOf: ipHmac });
+      return serveAuth(req, { auth, guard: authGuard, clock, ipHmacOf: ipHmac, addressHmacOf });
     },
     /** `/api/jobs/<job>` (Story 1.6). */
     jobs: (req: Request) => serveJob(req, { secret: jobsSecret ?? '', clock, identity, runner, work, ...(log ? { log } : {}) }),
