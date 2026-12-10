@@ -2080,3 +2080,44 @@
   - the catalog, discovery, collections, trading, selling, listings, orders, messaging, shop, admin and review pages;
   - `i18n/en.ts`, and the e2e tests in `mobile.spec.ts`.
 - **Decided by:** Martín, on behalf of both.
+
+### 77. QA batch B: the backend and contract behind the frontend's batches, from password reset to the admin's audit (QA, backend and tezg-frontend)
+
+- **Phase:** QA batch B of the 93-item backlog (`qa-2026-12/BACKLOG.md`): the items that need the backend or the contract. It started once batch 3 (#76) was in production. The work is on the branch `fix/qa-batch-b` in both repos, with one commit per group in each.
+- **Options and choice:** the agent kept #75's format, with one commit per group, and paired each backend commit with the frontend commit that uses it. Every new read or field goes through the contract pipeline: the DTO and `operations.json`, then `gen:api:solu2`, `contracts.md`, the epics and the trace. BL-55 (cities) waits on the product decision D-05, so it is not in this batch.
+- **AI output (summary):**
+  - **B1, accounts** (BL-32, BL-33): a forgotten password gets a reset link valid for one hour, and an unconfirmed email can ask for its link again. Both are capped per address and per connection.
+  - **B2 and B3, listings and the seller** (BL-53, BL-59, BL-38, BL-54, BL-57, BL-58, BL-66, BL-86):
+    - every listing read names the seller, whether the shop is verified and since when;
+    - search filters by «acepta intercambio» and shows paused listings without counting them;
+    - the listing read carries the condition, the description, a bundle's cards and the moderator's reason for its owner;
+    - the selling profile can be read and edited, and the phone is normalized from the way people type it.
+  - **B4, trades** (BL-64): an offer says which side the reader is on and names both parties. A trade reads as completed once both confirm. This replaces #76's stopgap, which took the reader's side from their sent offers.
+  - **B5, collection value** (BL-47): the trend compares the cards held now at their price then and now. A card added during the period is no longer counted as growth. The page says how many cards are left out because they had no price at the start.
+  - **B6, catalog search** (BL-41): finish words such as «brillante» or «holo» select the printing, and cards without a picture are listed last. An empty search says how to search.
+  - **B7, the admin's record and the shop application** (BL-80, BL-83, BL-76):
+    - `verification.getApplicationForReview` carries the decision: when, who, the reason and the note;
+    - the new read `verification.decisions` (S-FR-VER-5.decisions) lists every approval and rejection, newest first, with who decided and why. The admin sees it under «Resueltas» and at the top of Auditoría;
+    - the moderation logs of reviews and listings carry the note and the admin's name. The legal-identity reads name the actor and the shop;
+    - the admin's search of reviews names the writer and the person reviewed;
+    - Auditoría reads in words, not codes («Ocultó», «Proceso automático», «tipo de documento»), and each section pages on its own;
+    - `verification.myStatus` returns the last application's public fields (`previous`): name, link and city. The form fills only the fields that are empty;
+    - the form checks the NIT's verification digit before sending, as the server already did. It has three labeled document slots, and only the first (Cámara de Comercio or RUT) is required.
+  - **B8, validation copy** (BL-21, backend part): a minimum of one reads as what is missing («no puede quedar vacío», «falta al menos uno»). A count agrees with its noun («1 carácter»), and thousands take a point («2.000»). The frontend's `plainIssue` already rewrote these, and it stays for older responses.
+- **Choices made along the way (B7, B8):**
+  - The decisions list is a new read, not a filter on the queue. The queue stays for pending work.
+  - `reasonText` is the reason's current text, not a snapshot. The note comes from `BusinessApplication.rejectionNote`.
+  - `ApplicationDecisionLog` has no index on `createdAt`. At this volume the scan is cheap; add an index if the list grows.
+  - Names come through P-IDN.names (`readDisplayNames`). An account it does not know reads `null`, and the screen says «Cuenta sin nombre».
+  - The prefill uses only the public fields, never the legal identity or the documents (AD-VER-2).
+  - The server still accepts one to three documents, so only the first slot is required.
+  - The new v2 DTO is `ApplicationReviewDecisionDTO`, because `ApplicationDecisionDTO` already exists in v1.
+- **Verification:**
+  - B7: `test:ci` exit 0, with 978 unit tests, `solu2-atdd` 390 green and `solu2-nfr` 30 green. The first run failed only on the stale trace after the VER-7 contract edit, and the second only on `sys_fitness`, whose procedure count went from 125 to 126 with `verification.decisions`.
+  - B8: `errors.test.ts` 23 of 23, with a new test for the singular, the minimum of one and the thousands. The full `test:ci` first failed on a type error that the single test file did not show (`8c16a0d` fixes it), then passed with exit 0: 979 unit tests, `solu2-atdd` 390 green, `solu2-nfr` 30 green.
+  - tezg-frontend `npm run gate`: 157 of 158. The one failure, the rating adapter's stars, took 104 s under load and passes alone in 8 s.
+  - On the freshly seeded local stack, the agent opened Auditoría, «Resueltas» and a rejected application as the admin. The decision block, the names, the notes and the labels all showed. A «Resultado» row that repeated «Estado» was removed.
+- **Artifact changed:**
+  - backend: the identity, listings, reviews, trading, collections and catalog modules; `composition.ts`; `trpc/errors.ts`; the contract (`contracts.md`, `schemas/`), the epics and the trace; and ATDD in `ver_contracts` and `ver_supporting`.
+  - tezg-frontend: the auth, selling, listings, trading, collections, catalog, admin and shop pages, `shop.module.css`, `i18n/en.ts`, and the regenerated `contract/openapi.yaml` and `api/schema.gen.ts`.
+- **Decided by:** Mateo Rubio, on behalf of both.
