@@ -882,6 +882,20 @@ Y en el FE, un journey de «olvidé mi contraseña» en `mobile`.
 | D-07 | **Cola de reportes y moderación:** alcance de la primera versión (reportes de publicaciones y reseñas, estados, SLA) | BL-93, BL-82 |
 | D-08 | **Guía de tono:** tuteo en todo el sitio; glosario de precios sin jerga | BL-28, BL-38, BL-77 |
 
+**Decididas el 2026-12-09** (Martín y Mateo Rubio; en cada una se eligió la opción recomendada):
+
+- **D-01:** decir la verdad. Una página «Cómo te protegemos» y un aviso en cada publicación.
+  - Con tiendas: pago por TEZG, soporte y reclamo.
+  - Con particulares: TEZG no interviene, más consejos para la entrega en persona.
+  - Es solo texto: no hay dinero en custodia.
+- **D-02:** el total de la colección se muestra con el precio de referencia. Lleva la advertencia «Estimado con precios de referencia; no es una oferta de compra» y dice cuántas cartas no tienen precio.
+- **D-03:** no se publica fuera del catálogo. Si una carta falta, el vendedor la pide con «¿No la encuentras?» y un admin la agrega.
+- **D-04:** las cuentas nuevas y los visitantes ven classicDay, y CRT queda como opción en «Apariencia». Las cuentas existentes conservan su look.
+- **D-05:** lista cerrada ampliada de ciudades, con las capitales de departamento y las áreas metropolitanas, unas 40. Las coordenadas van fijas en el código, sin servicios externos.
+- **D-06:** la pantalla de registro no cambia. A quien ya tiene cuenta le llega un correo «Ya tienes una cuenta» (`onExistingUserSignUp`).
+- **D-07:** «Reportar» con motivo en publicaciones y reseñas, y una cola en Moderación con los estados Abierto y Resuelto. Usa los motivos y la auditoría que ya existen. No promete un plazo de respuesta.
+- **D-08:** tuteo en todo el sitio, también en tienda y admin, con un glosario de precios sin jerga.
+
 ### Entorno (verificar antes de planificar)
 
 - **BL-89:** «0 cartas» en la portada, a contrastar con producción.
